@@ -65,7 +65,9 @@ jobs:
       - name: Bandit
         run: uv run bandit -c pyproject.toml -r app -q
       - name: pip-audit
-        run: uv run pip-audit
+        # PYSEC-2026-2858 (low): paramiko 4 accepts SHA-1. Its fix is paramiko 5, which cannot talk
+        # to IOS 15.2 / old VRP switches (docs/ASSUMPTIONS.md A44); host keys are pinned.
+        run: uv run pip-audit --ignore-vuln PYSEC-2026-2858
       - name: Export OpenAPI
         run: uv run python -m app.cli openapi export --output openapi.json
       - uses: actions/upload-artifact@v4

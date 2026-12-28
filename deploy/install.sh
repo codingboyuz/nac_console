@@ -278,7 +278,7 @@ summary() {
   port=$(env_get HTTP_PORT); url="http://$IP"; [ "$port" = 80 ] || url="$url:$port"
   code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' "http://127.0.0.1:$port/login" || true)
   [ "$code" = 200 ] || warn "panel javobi: ${code:-000} (cd backend && docker compose logs frontend proxy)"
-  compose ps --format '{{.Service}} {{.State}}' | grep -qx 'freeradius running' || warn "FreeRADIUS ishlamayapti: docker compose logs freeradius"
+  [ -n "$(compose ps --status running --quiet freeradius)" ] || warn "FreeRADIUS ishlamayapti: docker compose logs freeradius"
   cat <<X
 
   ------------------------------------------------------------
