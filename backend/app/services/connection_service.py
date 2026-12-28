@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import socket
+import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TypeVar
@@ -252,6 +253,13 @@ class DeviceConnector:
     def _execute(self, params: ConnectionParams, operation: Callable[[DeviceDriver], T]) -> T:
         with self.factory.create(params) as driver:
             return operation(driver)
+
+    async def mark(self, device_id: uuid.UUID, status: DeviceStatus) -> None:
+        """Record what the reachability watch found out."""
+        async with UnitOfWork(self._db) as uow:
+            device = await uow.repo(DeviceRepository).get(device_id)
+        if device is not None:
+            await self._set_status(device, status, seen=status is DeviceStatus.ONLINE)
 
     async def _set_status(
         self, device: Device, status: DeviceStatus, *, seen: bool = False

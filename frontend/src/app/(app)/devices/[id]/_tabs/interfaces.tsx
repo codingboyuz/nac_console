@@ -1,13 +1,14 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cable, Eye, Power, RefreshCw, Settings2 } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { GuardedChange } from "@/components/guarded-change";
 import { Badge, Button, Card, Code, Empty, ErrorBox, Field, Input, Loading, Modal, Select, Table, Td, Th } from "@/components/ui";
 import { useCan } from "@/hooks/use-me";
 import { isHuawei } from "@/hooks/use-platforms";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { P } from "@/lib/perms";
 import type { ChangeResponse, Device, Guard, Interface } from "@/lib/types";
 
@@ -19,23 +20,28 @@ type Pending = { title: string; submit: (g: Guard) => Promise<ChangeResponse> } 
 export function InterfacesTab({ device }: { device: Device }) {
   const qc = useQueryClient();
   const can = useCan();
-  const [refresh, setRefresh] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
   const [editing, setEditing] = useState<Interface | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
 
   const q = useQuery({
-    queryKey: ["interfaces", device.id, refresh],
+    queryKey: ["interfaces", device.id],
     queryFn: async () => {
       const path = `/devices/${device.id}/interfaces`;
-      const rows = await api.get<Interface[]>(path, { refresh });
+      const rows = await api.get<Interface[]>(path);
       // Nothing collected yet (new device): read the ports from the switch once.
-      const firstRead = !refresh && rows.length === 0 && device.status === "ONLINE" && can(P.DEVICE_SHOW);
+      const firstRead = rows.length === 0 && device.status === "ONLINE" && can(P.DEVICE_SHOW);
       return firstRead ? api.get<Interface[]>(path, { refresh: true }) : rows;
     },
   });
 
   const base = `/devices/${device.id}/interfaces`;
+  // Separate from the query, so that a live update never opens an SSH session to the switch.
+  const reread = useMutation({
+    mutationFn: () => api.get<Interface[]>(base, { refresh: true }),
+    onSuccess: (rows) => qc.setQueryData(["interfaces", device.id], rows),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const canConf = can(P.DEVICE_CONFIGURE);
 
   return (
@@ -43,7 +49,7 @@ export function InterfacesTab({ device }: { device: Device }) {
       title="Interfeyslar"
       bodyClassName="p-0"
       actions={
-        <Button size="sm" variant="secondary" loading={q.isFetching} onClick={() => (refresh ? q.refetch() : setRefresh(true))}>
+        <Button size="sm" variant="secondary" loading={reread.isPending || q.isPending} onClick={() => reread.mutate()}>
           <RefreshCw className="h-3.5 w-3.5" /> Qurilmadan yangilash
         </Button>
       }

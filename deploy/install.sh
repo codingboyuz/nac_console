@@ -160,6 +160,8 @@ P
   env_default DISCOVERY_MAX_PREFIX 22
   env_default NAC_FAIL_MODE closed
   env_default RADIUS_REFERENCE_SERVER_ENABLED false
+  env_default DEVICE_WATCH_ENABLED true
+  env_default SNMP_TRAP_PORT 1162
   env_set INTERNAL_ALLOWED_NETWORKS "127.0.0.1/32,172.28.0.50/32"
   env_set CONTROLLER_IPS "$IP"
   env_set RADIUS_CLIENT_SUBNETS "$SUBNETS"

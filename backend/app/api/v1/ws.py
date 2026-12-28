@@ -10,11 +10,12 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
-from app.core.events import ALERTS_CHANNEL, JOB_CHANNEL, MONITORING_CHANNEL
+from app.core.events import ALERTS_CHANNEL, DOMAIN_CHANNEL, JOB_CHANNEL, MONITORING_CHANNEL
 from app.core.exceptions import AppError, NotFound
 from app.core.rbac import Permission
 from app.domain.identity import Principal
@@ -22,6 +23,16 @@ from app.services.container import ServiceContainer
 
 router = APIRouter(prefix="/ws", tags=["ws"])
 AUTH_TIMEOUT = 5.0
+Select = Callable[[dict[str, Any]], dict[str, Any] | None]
+
+# Domain events shown live, with the permission they need and the fields that leave the server.
+_LIVE_EVENTS: dict[str, tuple[Permission, tuple[str, ...]]] = {
+    "device_online": (Permission.DEVICES_READ, ("device_id", "hostname", "status")),
+    "device_offline": (Permission.DEVICES_READ, ("device_id", "hostname", "status")),
+    "interfaces_changed": (Permission.DEVICES_READ, ("device_id", "interfaces")),
+    "config_changed": (Permission.DEVICES_READ, ("device_id",)),
+    "endpoint_authorized": (Permission.NAC_READ, ("endpoint_id",)),
+}
 
 
 async def _authenticate(ws: WebSocket, ticket: str | None) -> Principal | None:
@@ -39,14 +50,44 @@ async def _authenticate(ws: WebSocket, ticket: str | None) -> Principal | None:
         return None
 
 
-async def _pump(ws: WebSocket, channel: str, *, stop_on_final: bool = False) -> None:
+async def _pump(
+    ws: WebSocket, *channels: str, stop_on_final: bool = False, select: Select | None = None
+) -> None:
+    """Forward events until the client leaves. Reading alongside is what notices a client that
+    left while nothing is happening; otherwise its Redis subscription would stay open."""
+    forward = asyncio.ensure_future(
+        _forward(ws, *channels, stop_on_final=stop_on_final, select=select)
+    )
+    gone = asyncio.ensure_future(_until_closed(ws))
+    try:
+        await asyncio.wait({forward, gone}, return_when=asyncio.FIRST_COMPLETED)
+        if forward.done():
+            forward.result()
+    finally:
+        for task in (forward, gone):
+            task.cancel()
+        await asyncio.gather(forward, gone, return_exceptions=True)
+
+
+async def _until_closed(ws: WebSocket) -> None:
+    while (await ws.receive())["type"] != "websocket.disconnect":
+        pass
+
+
+async def _forward(
+    ws: WebSocket, *channels: str, stop_on_final: bool, select: Select | None
+) -> None:
     services: ServiceContainer = ws.app.state.services
-    async with services.events.listen(channel) as pubsub:
+    async with services.events.listen(*channels) as pubsub:
         while True:
             message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
             if message is None:
                 continue
-            data: dict[str, Any] = json.loads(message["data"])
+            data: dict[str, Any] | None = json.loads(message["data"])
+            if select is not None and data is not None:
+                data = select(data)
+            if data is None:
+                continue
             await ws.send_json(data)
             if stop_on_final and data.get("type") == "status" and data.get("progress") == 100:
                 await ws.close()
@@ -108,5 +149,36 @@ async def alert_events(ws: WebSocket, ticket: Annotated[str | None, Query()] = N
         return
     try:
         await _pump(ws, ALERTS_CHANNEL)
+    except WebSocketDisconnect:
+        return
+
+
+def live_filter(principal: Principal) -> Select:
+    """Only what this user may read, reduced to the published fields."""
+
+    def select(data: dict[str, Any]) -> dict[str, Any] | None:
+        if data.get("type") == "alert":
+            return data if principal.can(Permission.ALERTS_READ) else None
+        rule = _LIVE_EVENTS.get(str(data.get("name")))
+        if rule is None or not principal.can(rule[0]):
+            return None
+        payload = data.get("payload") or {}
+        return {
+            "type": data["name"],
+            "timestamp": data.get("timestamp"),
+            **{key: payload.get(key) for key in rule[1]},
+        }
+
+    return select
+
+
+@router.websocket("/live")
+async def live_events(ws: WebSocket, ticket: Annotated[str | None, Query()] = None) -> None:
+    """Everything the console needs to refresh itself: one socket per browser tab."""
+    principal = await _authenticate(ws, ticket)
+    if principal is None:
+        return
+    try:
+        await _pump(ws, DOMAIN_CHANNEL, ALERTS_CHANNEL, select=live_filter(principal))
     except WebSocketDisconnect:
         return

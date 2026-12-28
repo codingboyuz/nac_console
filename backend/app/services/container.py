@@ -46,6 +46,7 @@ from app.services.settings_service import SettingsService
 from app.services.stp_service import StpService
 from app.services.user_service import UserService
 from app.services.vlan_service import VlanService
+from app.services.watch_service import WatchService
 
 
 async def celery_delivery(delivery_id: Any) -> None:
@@ -98,6 +99,7 @@ class ServiceContainer:
     coa: CoaService
     radius: RadiusServerService
     nac_provisioning: NacProvisioningService
+    watch: WatchService
     inline_dispatcher: InlineDispatcher | None = None
 
     @classmethod
@@ -180,6 +182,7 @@ class ServiceContainer:
             coa=CoaService(db, vault, audit),
             radius=radius,
             nac_provisioning=NacProvisioningService(settings, devices, collection, changes, radius),
+            watch=WatchService(settings, db, redis, connector, monitoring),
         )
         if (dispatch or settings.job_dispatch) == "inline":
             container.inline_dispatcher = InlineDispatcher(lambda: JobRunner(container))

@@ -62,11 +62,11 @@ class EventBus:
             log.warning("event_publish_failed", channel=channel, error=type(exc).__name__)
 
     @asynccontextmanager
-    async def listen(self, channel: str) -> AsyncIterator[PubSub]:
+    async def listen(self, *channels: str) -> AsyncIterator[PubSub]:
         pubsub = self._redis.pubsub()
-        await pubsub.subscribe(channel)
+        await pubsub.subscribe(*channels)
         try:
             yield pubsub
         finally:
-            await pubsub.unsubscribe(channel)
+            await pubsub.unsubscribe(*channels)
             await pubsub.aclose()  # type: ignore[no-untyped-call]

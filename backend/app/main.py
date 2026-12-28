@@ -58,10 +58,12 @@ def create_app(
         app.state.db = db or Database.from_settings(settings)
         app.state.redis = redis or create_redis(settings.redis_url)
         app.state.services = ServiceContainer.build(settings, app.state.db, app.state.redis)
+        await app.state.services.watch.start()
         log.info("startup", environment=settings.environment.value)
         try:
             yield
         finally:
+            await app.state.services.watch.stop()
             await app.state.services.aclose()
             if owned_redis:
                 await app.state.redis.aclose()

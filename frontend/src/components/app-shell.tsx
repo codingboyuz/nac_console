@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useState, type FormEvent, type ReactNode } from "react";
 import { MeProvider, useMeQuery } from "@/hooks/use-me";
+import { useLiveUpdates } from "@/hooks/use-live-updates";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/format";
 import { isActive, NAV, navFor } from "@/lib/nav";
@@ -149,6 +150,19 @@ function AlertBell({ me }: { me: Me }) {
   );
 }
 
+function LiveIndicator() {
+  const connected = useLiveUpdates();
+  return (
+    <span
+      className={cn("inline-flex items-center gap-1.5 px-1 text-xs", connected ? "text-emerald-700" : "text-slate-500")}
+      title={connected ? "O'zgarishlar darhol ko'rinadi" : "Jonli aloqa tiklanmoqda, sahifa har 15 soniyada yangilanadi"}
+    >
+      <span className={cn("h-2 w-2 rounded-full", connected ? "bg-emerald-500" : "bg-slate-300")} />
+      <span className="hidden sm:inline">{connected ? "Jonli" : "Ulanmoqda"}</span>
+    </span>
+  );
+}
+
 function UserMenu({ me }: { me: Me }) {
   const [open, setOpen] = useState(false);
   const name = me.full_name || me.username;
@@ -244,6 +258,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Breadcrumbs pathname={pathname} />
             <div className="ml-auto flex flex-1 items-center justify-end gap-2">
               <GlobalSearch />
+              <LiveIndicator />
               <AlertBell me={me} />
               <div className="mx-1 h-6 w-px bg-slate-200" />
               <UserMenu me={me} />

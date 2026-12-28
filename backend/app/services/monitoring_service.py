@@ -20,8 +20,10 @@ from app.domain.identity import Principal
 from app.domain.metrics import InterfaceCounters, interface_rates
 from app.models.device import Device
 from app.models.monitoring import MetricSample
+from app.models.network_state import Interface
 from app.network.platforms import Q, adapter_of
 from app.network.ports import DeviceDriver
+from app.network.snmp.collector import InterfaceSample
 from app.repositories.uow import UnitOfWork
 from app.services.alert_service import AlertService
 from app.services.collection_service import CollectionService
@@ -92,6 +94,7 @@ class MonitoringService:
             samples += [Sample("temperature", t) for t in entity.temperatures_c[:1]]
             samples += [Sample("fan_ok", float(ok), idx) for idx, ok in entity.fans_ok.items()]
             samples += [Sample("power_ok", float(ok), idx) for idx, ok in entity.power_ok.items()]
+        await self._sync_ports(device, data.get("interfaces", []))
         now = time.time()
         for iface in data.get("interfaces", []):
             if iface.admin_up:
@@ -123,6 +126,26 @@ class MonitoringService:
                 util = max(rates.in_bps, rates.out_bps) / (iface.speed_mbps * 1_000_000) * 100
                 samples.append(Sample("if_util_pct", round(util, 2), iface.name))
         return samples
+
+    async def _sync_ports(self, device: Device, polled: list[InterfaceSample]) -> None:
+        """Keep the stored port states current, so the port table does not wait for a re-read."""
+        states = {i.name: (i.admin_up, i.oper_up) for i in polled}
+        changed: list[str] = []
+        async with UnitOfWork(self._db) as uow:
+            rows = await uow.session.scalars(
+                select(Interface).where(Interface.device_id == device.id)
+            )
+            for row in rows:
+                state = states.get(row.name)
+                if state is not None and state != (row.admin_up, row.oper_up):
+                    row.admin_up, row.oper_up = state
+                    changed.append(row.name)
+            if changed:
+                await uow.commit()
+        if changed:
+            await self._events.emit(
+                "interfaces_changed", device_id=str(device.id), interfaces=changed
+            )
 
     async def _poll_cli(
         self, principal: Principal | None, device: Device, scope: str

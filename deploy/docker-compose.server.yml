@@ -2,7 +2,8 @@
 # deploy/install.sh lists it in COMPOSE_FILE (backend/.env); paths are relative to backend/.
 services:
   backend:
-    ports: !override ["127.0.0.1:8000:8000"]
+    # SNMP traps arrive on the standard port 162; the process itself is unprivileged.
+    ports: !override ["127.0.0.1:8000:8000", "${TRAP_PORT:-162}:1162/udp"]
     command: ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000",
               "--loop", "uvloop", "--proxy-headers", "--forwarded-allow-ips", "172.28.0.0/24"]
   worker:
