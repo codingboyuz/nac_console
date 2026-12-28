@@ -100,8 +100,14 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
+
+  installer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
       - name: Server installer (generated files, compose and FreeRADIUS configuration)
         working-directory: .
+        shell: bash # with pipefail
         run: |
           rm -f backend/.env
           shellcheck -S warning deploy/*.sh
