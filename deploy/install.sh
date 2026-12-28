@@ -217,6 +217,17 @@ write_radius() {
   ok "clients.conf, users, sertifikatlar: deploy/state/radius/"
 }
 
+check_radius() {
+  # Yangilashda FreeRADIUS ishlab turadi va statik IP'si band: tekshiruv konteyneri boshqa IP oladi.
+  local t rc=0; t=$(mktemp -d)
+  printf 'services:\n  freeradius:\n    networks: !override { default: {} }\n' > "$t/check.yml"
+  (cd "$ROOT/backend" && COMPOSE_FILE="$(env_get COMPOSE_FILE):$t/check.yml" \
+    docker compose run --rm --no-deps -T freeradius -XC) > "$t/log" 2>&1 || rc=$?
+  [ $rc = 0 ] || tail -20 "$t/log" >&2
+  rm -rf "$t"
+  [ $rc = 0 ] || die "FreeRADIUS konfiguratsiyasi xato (ishlab turgan xizmatga tegilmadi)"
+}
+
 start_stack() {
   say "5/6  Dasturni yig'ish va ishga tushirish (birinchi marta 5-15 daqiqa)"
   compose config --quiet
@@ -224,9 +235,7 @@ start_stack() {
   # Kam RAM'li serverda ikkita og'ir yig'ish bir vaqtda ketmasin.
   compose build --quiet backend && ok "backend yig'ildi"
   compose build --quiet frontend && ok "panel yig'ildi"
-  compose run --rm --no-deps -T freeradius -XC >/tmp/nac-radius-check.$$ 2>&1 ||
-    { tail -20 /tmp/nac-radius-check.$$; rm -f /tmp/nac-radius-check.$$; die "FreeRADIUS konfiguratsiyasi xato"; }
-  rm -f /tmp/nac-radius-check.$$
+  check_radius
   ok "FreeRADIUS konfiguratsiyasi to'g'ri"
   compose up -d --no-build --remove-orphans >/dev/null 2>&1 || { compose ps -a; die "konteynerlar ishga tushmadi: cd backend && docker compose logs"; }
   # Bog'langan fayl (users, clients.conf, sertifikat) o'zgarganini faqat qayta ishga tushganda o'qiydi.
