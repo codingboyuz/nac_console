@@ -177,4 +177,5 @@ def test_schedule_tick_submits_due_jobs(
     assert len(first) == 1
     assert sent == ["collect.mac"]
     assert runtime.run(tick(runtime.services, now=1030.0)) == []
-    assert len(runtime.run(tick(runtime.services, now=1061.0))) == 1
+    # A beat tick that arrives slightly early still counts as due.
+    assert len(runtime.run(tick(runtime.services, now=1059.9))) == 1

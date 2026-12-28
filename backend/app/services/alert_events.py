@@ -36,7 +36,7 @@ class AlertEventHandler:
             await self._alerts.open(
                 "device_offline",
                 device,
-                f"Huawei {device.hostname} is unreachable",
+                f"{device.vendor} {device.hostname} is unreachable",
                 severity="critical",
             )
         elif event.name == "device_online" and device is not None:
@@ -45,7 +45,7 @@ class AlertEventHandler:
             await self._alerts.open(
                 "configuration_change",
                 device,
-                f"Huawei {device.hostname}: configuration changed outside the platform",
+                f"{device.vendor} {device.hostname}: configuration changed outside the platform",
                 severity="info",
                 key_suffix=str(p.get("backup")),
             )

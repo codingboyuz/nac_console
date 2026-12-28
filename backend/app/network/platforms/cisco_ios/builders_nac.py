@@ -41,8 +41,14 @@ def provision(family: DeviceFamily, spec: NacProvisionSpec) -> ConfigPlan:
     host, controller = _ip(spec.radius_host), _ip(spec.controller_ip)
     secret = _secret(spec.shared_secret)
     q_vlan = validate_vlan_id(spec.quarantine_vlan)
+    source = (
+        [f"ip radius source-interface {normalize_interface(spec.source_interface)}"]
+        if spec.source_interface
+        else []
+    )
     lines = [
         "aaa new-model",
+        *source,
         f"radius server {SERVER}",
         f"address ipv4 {host} auth-port {spec.auth_port} acct-port {spec.acct_port}",
         f"key {secret}",
@@ -58,6 +64,7 @@ def provision(family: DeviceFamily, spec: NacProvisionSpec) -> ConfigPlan:
         "aaa accounting update newinfo periodic 15",
         "aaa server radius dynamic-author",
         f"client {controller} server-key {secret}",
+        f"port {spec.coa_port}",  # IOS listens on 1700 unless told otherwise
         "exit",
         "radius-server attribute 6 on-for-login-auth",
         "radius-server attribute 8 include-in-access-req",

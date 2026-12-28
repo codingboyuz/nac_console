@@ -139,3 +139,26 @@ def test_cli_user_must_exist(cli_env: FakeLab) -> None:
     result = runner.invoke(cli, ["device", "list"])
     assert result.exit_code == 2
     assert "unauthorized" in result.output
+
+
+def test_cli_radius_register_is_idempotent(
+    cli_env: FakeLab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    args = ["radius", "register", "nac-freeradius", "192.0.2.50", "--json"]
+    monkeypatch.delenv("RADIUS_SHARED_SECRET", raising=False)
+    missing = runner.invoke(cli, args)
+    assert missing.exit_code == 2
+    assert "shared_secret" in missing.output
+
+    monkeypatch.setenv("RADIUS_SHARED_SECRET", "Fake-Secret-1")
+    first = json.loads(_ok(args))
+    monkeypatch.setenv("RADIUS_SHARED_SECRET", "Fake-Secret-2")
+    second_out = _ok(args)
+    second = json.loads(second_out)
+    assert first["id"] == second["id"]
+    assert first["coa_port"] == 3799
+    assert "Fake-Secret" not in second_out
+
+    moved = runner.invoke(cli, ["radius", "register", "nac-freeradius", "192.0.2.51"])
+    assert moved.exit_code == 2
+    assert "conflict" in moved.output

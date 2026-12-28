@@ -33,6 +33,7 @@ export default function DevicesPage() {
     queryFn: () =>
       api.get<Page<Device>>("/devices", { q, status, family, platform, sort, limit: LIMIT, offset }),
     placeholderData: keepPreviousData,
+    refetchInterval: 15_000,
   });
 
   const can = useCan();

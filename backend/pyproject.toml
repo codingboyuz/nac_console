@@ -18,7 +18,9 @@ dependencies = [
     "celery[redis]>=5.4",
     "redis>=5.0",
     "netmiko>=4.4",
-    "paramiko>=3.4",
+    # paramiko 5 removed SHA-1 key exchange and ssh-rsa, the only algorithms offered by e.g.
+    # Cisco IOS 15.2 and older VRP releases; 4.x still negotiates the modern ones first.
+    "paramiko>=4.0,<5",
     "ncclient>=0.6.15",
     "pysnmp>=7.1",
     "argon2-cffi>=23.1",

@@ -207,7 +207,7 @@ def parse_interface_detail(text: str | None) -> list[InterfaceDetail]:
 
 def _detail(block: list[str]) -> InterfaceDetail:
     head = _IF_HEAD.match(block[0])
-    assert head is not None  # noqa: S101 - guaranteed by caller
+    assert head is not None  # noqa: S101 - guaranteed by caller  # nosec B101
     body = "\n".join(block)
     desc = re.search(r"^\s*Description: (.+)$", body, re.M)
     mac = re.search(r"address is ([0-9a-f.]+)", body)
@@ -401,7 +401,7 @@ _ROUTE = re.compile(
 # "[110/20] via 192.0.2.2, 01:02:03, Vlan100" / "[20/0] via 192.0.2.5, 2d03h"
 _VIA = re.compile(r"\[(\d+)/(\d+)\] via ([\d.]+)(.*)$")
 _CONT = re.compile(r"^\s+(\[\d+/\d+\] via .*)$")
-_NO_NEXTHOP = "0.0.0.0"  # noqa: S104 - connected route next hop, not a bind address
+_NO_NEXTHOP = "0.0.0.0"  # noqa: S104 - connected route next hop, not a bind address  # nosec B104
 _CONNECTED = re.compile(r"is directly connected, (\S+)")
 
 

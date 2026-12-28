@@ -26,7 +26,13 @@ export function InterfacesTab({ device }: { device: Device }) {
 
   const q = useQuery({
     queryKey: ["interfaces", device.id, refresh],
-    queryFn: () => api.get<Interface[]>(`/devices/${device.id}/interfaces`, { refresh }),
+    queryFn: async () => {
+      const path = `/devices/${device.id}/interfaces`;
+      const rows = await api.get<Interface[]>(path, { refresh });
+      // Nothing collected yet (new device): read the ports from the switch once.
+      const firstRead = !refresh && rows.length === 0 && device.status === "ONLINE" && can(P.DEVICE_SHOW);
+      return firstRead ? api.get<Interface[]>(path, { refresh: true }) : rows;
+    },
   });
 
   const base = `/devices/${device.id}/interfaces`;

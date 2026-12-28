@@ -38,6 +38,8 @@ class NacProvisionSpec:
     quarantine_vlan: int = 999
     retransmit: int = 3
     timeout: int = 5
+    coa_port: int = 3799  # port the platform sends RFC 5176 requests to
+    source_interface: str | None = None  # RADIUS source, so that NAS-IP = management IP
 
 
 def _ip(value: str) -> str:

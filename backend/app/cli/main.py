@@ -12,7 +12,7 @@ import typer
 from pydantic import SecretStr
 
 from app.cli.runtime import CLI_CTX, CliRuntime
-from app.core.exceptions import AppError
+from app.core.exceptions import AppError, Conflict
 from app.core.rbac import Role
 from app.repositories.base import ListQuery
 from app.services.command_service import CommandRequest
@@ -348,6 +348,60 @@ def db_maintain() -> None:
         return await s.monitoring.maintain()
 
     _emit(_call(run), True)
+
+
+@radius_app.command("register")
+def radius_register(
+    name: str,
+    host: str,
+    secret_env: Annotated[
+        str, typer.Option(help="environment variable that holds the shared secret")
+    ] = "RADIUS_SHARED_SECRET",  # noqa: S107  # nosec B107 - a variable name
+    as_json: JsonOpt = False,
+) -> None:
+    """Create the RADIUS server definition, or update its shared secret when it exists."""
+    import os
+
+    from pydantic import ValidationError
+
+    from app.schemas.nac import RadiusServerIn
+
+    try:
+        data = RadiusServerIn.model_validate(
+            {"name": name, "host": host, "shared_secret": os.environ.get(secret_env, "")}
+        )
+    except ValidationError as exc:
+        fields = ", ".join(str(e["loc"][0]) for e in exc.errors())
+        typer.echo(f"error: invalid {fields} (secret is read from ${secret_env})", err=True)
+        raise typer.Exit(code=2) from None
+
+    async def go(s: ServiceContainer) -> Any:
+        existing = next((r for r in await s.radius.list() if r.name == name), None)
+        if existing is None:
+            row = await s.radius.create(
+                name=data.name,
+                host=str(data.host),
+                shared_secret=data.shared_secret,
+                auth_port=data.auth_port,
+                acct_port=data.acct_port,
+                coa_port=data.coa_port,
+                request_timeout=data.timeout,
+                retries=data.retries,
+                enabled=data.enabled,
+            )
+        elif existing.host != str(data.host):
+            raise Conflict(f"RADIUS server {name} already exists with host {existing.host}")
+        else:
+            row = await s.radius.update_secret(existing.id, data.shared_secret)
+        await s.audit.record(
+            operation="radius.server.register",
+            success=True,
+            ctx=CLI_CTX,
+            result_summary=f"{row.name} {row.host}",
+        )
+        return {"id": row.id, "name": row.name, "host": row.host, "coa_port": row.coa_port}
+
+    _emit(_call(go), as_json)
 
 
 @radius_app.command("serve")

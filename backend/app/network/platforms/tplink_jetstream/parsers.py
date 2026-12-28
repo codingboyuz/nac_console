@@ -34,7 +34,7 @@ from app.network.platforms.cisco_ios import parsers as ios
 from app.network.platforms.cisco_ios.parsers import clean_lines
 from app.network.platforms.cisco_smb.parsers import expand_ports
 
-_NO_NEXTHOP = "0.0.0.0"  # noqa: S104 - connected route next hop, not a bind address
+_NO_NEXTHOP = "0.0.0.0"  # noqa: S104 - connected route next hop, not a bind address  # nosec B104
 
 
 def _iface(raw: str) -> str | None:

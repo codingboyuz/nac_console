@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -406,7 +407,11 @@ def test_nac_provisioning_plan() -> None:
     assert "dot1x system-auth-control" in plan.lines
     assert "authentication order dot1x mab" in plan.lines
     assert "authentication event no-response action authorize vlan 50" in plan.lines
-    assert "client 10.0.0.5 server-key S3cret!" in plan.lines
+    client = plan.lines.index("client 10.0.0.5 server-key S3cret!")
+    assert plan.lines[client + 1] == "port 3799"  # IOS default is 1700
+    assert not any("source-interface" in line for line in plan.lines)
+    sourced = nac.provision(DeviceFamily.UNKNOWN, replace(spec, source_interface="Vlan1"))
+    assert "ip radius source-interface Vlan1" in sourced.lines
     assert plan.notes
     with pytest.raises(ValueError, match="secret"):
         nac.provision(

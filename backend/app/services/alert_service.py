@@ -158,13 +158,13 @@ class AlertService:
         alert_type: str, device: Device, interface: str | None, value: float | None
     ) -> str:
         if alert_type == "interface_down":
-            return f"Huawei {device.hostname} {interface} is DOWN"
+            return f"{device.vendor} {device.hostname} {interface} is DOWN"
         what = alert_type.replace("_", " ")
         where = f" {interface}" if interface else ""
         return (
-            f"Huawei {device.hostname}{where}: {what} ({value:.1f})"
+            f"{device.vendor} {device.hostname}{where}: {what} ({value:.1f})"
             if value is not None
-            else f"Huawei {device.hostname}{where}: {what}"
+            else f"{device.vendor} {device.hostname}{where}: {what}"
         )
 
     # --- lifecycle ---------------------------------------------------------------------------

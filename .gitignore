@@ -66,3 +66,6 @@ backups-export/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Server install: generated RADIUS clients/users/certificates and the admin password
+/deploy/state/

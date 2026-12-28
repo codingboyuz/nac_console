@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TypeVar
@@ -13,6 +14,7 @@ from app.core.database import Database
 from app.core.events import EventBus
 from app.core.exceptions import (
     DeviceAuthFailed,
+    DeviceTimeout,
     DeviceUnreachable,
     HostKeyMismatch,
     ValidationFailed,
@@ -31,7 +33,19 @@ from app.services.credential_service import CredentialService, ResolvedSecret
 
 T = TypeVar("T")
 HostKeyFetcher = Callable[[str, int, float], HostKey]
+PortProbe = Callable[[str, int, float], bool]
 _SSH_TRANSPORTS = {DeviceProtocol.SSH, DeviceProtocol.NETCONF}
+_TCP_TRANSPORTS = _SSH_TRANSPORTS | {DeviceProtocol.TELNET}
+_PROBE_TIMEOUT = 3.0
+
+
+def tcp_probe(host: str, port: int, timeout: float) -> bool:
+    """True when the device accepts a TCP connection on its management port."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
 
 
 class DeviceConnector:
@@ -44,6 +58,7 @@ class DeviceConnector:
         audit: AuditService,
         *,
         host_key_fetcher: HostKeyFetcher = fetch_host_key,
+        port_probe: PortProbe = tcp_probe,
     ) -> None:
         self._settings = settings
         self._db = db
@@ -51,6 +66,7 @@ class DeviceConnector:
         self.factory = factory
         self._audit = audit
         self._fetch_key = host_key_fetcher
+        self._probe = port_probe
         self.events: EventBus | None = None  # set by the container (device_online/offline)
 
     async def _secret(self, device: Device) -> ResolvedSecret | None:
@@ -153,7 +169,12 @@ class DeviceConnector:
         operation: Callable[[DeviceDriver], T],
         principal: Principal | None = None,
     ) -> T:
-        """Poll over SNMP regardless of the device's CLI protocol (needs snmp_credential_id)."""
+        """Poll over SNMP regardless of the device's CLI protocol (needs snmp_credential_id).
+
+        Polls are the most frequent contact with a device, so they also drive its status: an
+        unanswered poll confirmed by a second check marks it UNREACHABLE, an answered one brings
+        it back ONLINE.
+        """
         if device.snmp_credential_id is None:
             raise ValidationFailed("device has no SNMP credential")
         async with UnitOfWork(self._db) as uow:
@@ -169,7 +190,44 @@ class DeviceConnector:
             timeout=min(device.timeout, 10),
             snmp={"kind": secret.kind.value, "secret": secret},
         )
-        return await anyio.to_thread.run_sync(self._execute, params, operation)
+        try:
+            result = await anyio.to_thread.run_sync(self._execute, params, operation)
+        except (DeviceTimeout, DeviceUnreachable):
+            if not await self._confirm_reachable(device, params, operation):
+                await self._set_status(device, DeviceStatus.UNREACHABLE)
+            raise
+        await self._snmp_answered(device)
+        return result
+
+    async def _port_open(self, device: Device) -> bool:
+        return await anyio.to_thread.run_sync(
+            self._probe, device.mgmt_ip, device.port, _PROBE_TIMEOUT
+        )
+
+    async def _confirm_reachable(
+        self, device: Device, params: ConnectionParams, operation: Callable[[DeviceDriver], T]
+    ) -> bool:
+        """Second opinion after an SNMP timeout, so that lost datagrams or an SNMP-only fault do
+        not report the device as down: its management port, or SNMP again if it has none."""
+        if device.protocol in _TCP_TRANSPORTS:
+            return await self._port_open(device)
+        try:
+            await anyio.to_thread.run_sync(self._execute, params, operation)
+        except (DeviceTimeout, DeviceUnreachable):
+            return False
+        return True
+
+    async def _snmp_answered(self, device: Device) -> None:
+        async with UnitOfWork(self._db) as uow:
+            row = await uow.repo(DeviceRepository).get(device.id)
+        if row is None:
+            return
+        status = row.status
+        recovering = status not in {DeviceStatus.ONLINE, DeviceStatus.AUTH_FAILED}
+        if recovering and (device.protocol not in _TCP_TRANSPORTS or await self._port_open(device)):
+            status = DeviceStatus.ONLINE
+        # AUTH_FAILED is only cleared by a successful login: SNMP says nothing about it.
+        await self._set_status(device, status, seen=True)
 
     async def run(
         self,
@@ -198,11 +256,9 @@ class DeviceConnector:
     async def _set_status(
         self, device: Device, status: DeviceStatus, *, seen: bool = False
     ) -> None:
-        if device.status is DeviceStatus.MAINTENANCE:
-            return
         async with UnitOfWork(self._db) as uow:
             row = await uow.repo(DeviceRepository).get(device.id)
-            if row is None:
+            if row is None or row.status is DeviceStatus.MAINTENANCE:
                 return
             previous = row.status
             row.status = status

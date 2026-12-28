@@ -44,7 +44,7 @@ _PORT_NAMES = {
 }
 _WILDCARD_BITS = re.compile(r"(\S+), wildcard bits (\S+)")
 _MATCHES = re.compile(r"\s*\(\d+ matches?\)")
-_HOST_WILDCARD = "0.0.0.0"  # noqa: S104 - ACL host wildcard, not a bind address
+_HOST_WILDCARD = "0.0.0.0"  # noqa: S104 - ACL host wildcard, not a bind address  # nosec B104
 _IPV4 = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 
 

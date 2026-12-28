@@ -326,6 +326,18 @@ Re-read at the start of every session.
 - Omada: 'omada_api' credential form, 'api' protocol, credential list filtered by protocol,
   TP-Link and Omada quick commands, reboot-schedule shown as the TP-Link rollback timer.
 
+### Phase 20 - Automated server install, faster outage detection
+- `deploy/install.sh`: Ubuntu / Debian server install and update in one command (Docker, secrets,
+  FreeRADIUS with its own CA, stack, accounts, RADIUS registration); `deploy/radius-user.sh`
+  manages 802.1X users. Guide with per-vendor switch commands: `INSTALL.md`.
+- Device status follows SNMP polls: a timeout confirmed on the management port marks the device
+  UNREACHABLE and opens the alert (before: only SSH sessions did, up to 15 minutes later).
+- Schedules no longer slip by one beat tick (the 30 s poll ran every 45 s).
+- Cisco IOS template: CoA port (`port 3799`) and RADIUS source interface.
+- paramiko pinned to 4.x: 5.x dropped the algorithms IOS 15.2 needs.
+- Alert texts name the real vendor; device pages refresh every 15 s; ports are read on first view.
+- CI: Bandit findings annotated, vulnerable packages updated.
+
 ## Open issues
 - Docker / compose cannot be executed on the build host (no Docker). See ASSUMPTIONS A1.
 - A real Celery worker against a real Redis broker was not run on the build host (no Redis); the task runs eagerly in tests.

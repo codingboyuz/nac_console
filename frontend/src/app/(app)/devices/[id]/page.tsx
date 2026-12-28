@@ -84,6 +84,7 @@ export default function DevicePage() {
   const { data: device, error, isPending } = useQuery({
     queryKey: ["devices", id],
     queryFn: () => api.get<Device>(`/devices/${id}`),
+    refetchInterval: 15_000,
   });
 
   const platformInfo = platforms.data?.find((p) => p.platform === device?.platform);

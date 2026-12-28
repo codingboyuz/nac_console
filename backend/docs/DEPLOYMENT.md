@@ -1,5 +1,8 @@
 # Deployment
 
+> `deploy/install.sh` (repo root) automates sections 1-3 and 6 on Ubuntu / Debian; see
+> [INSTALL.md](../../INSTALL.md) for the step-by-step guide and switch commands per vendor.
+
 ## 1. Prepare configuration
 
 ```bash

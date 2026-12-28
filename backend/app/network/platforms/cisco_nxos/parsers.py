@@ -35,7 +35,7 @@ parse_stp_global = ios.parse_stp_global
 parse_stp_brief = ios.parse_stp_brief
 management_acls = ios.management_acls
 
-_NO_NEXTHOP = "0.0.0.0"  # noqa: S104 - connected route next hop, not a bind address
+_NO_NEXTHOP = "0.0.0.0"  # noqa: S104 - connected route next hop, not a bind address  # nosec B104
 
 
 def parse_version(text: str | None) -> VersionInfo:
@@ -82,7 +82,7 @@ def _num(pattern: str, body: str) -> int | None:
 
 def _detail(block: list[str]) -> InterfaceDetail:
     head = _HEAD.match(block[0])
-    assert head is not None  # noqa: S101 - guaranteed by caller
+    assert head is not None  # noqa: S101 - guaranteed by caller  # nosec B101
     body = "\n".join(block)
     admin = re.search(r"admin state is (up|down)", body)
     desc = re.search(r"^\s*Description: (.+)$", body, re.M)

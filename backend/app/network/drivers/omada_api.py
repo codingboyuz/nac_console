@@ -39,7 +39,7 @@ from app.network.platforms.tplink_omada.parsers import network_vlans, port_vlans
 from app.network.ports import CommandOutput, ConfigResult, ConnectionParams, DeviceFacts
 
 PATHS = {
-    "token": "/openapi/authorize/token",
+    "token": "/openapi/authorize/token",  # nosec B105 - a URL path
     "sites": "/openapi/v1/{omadac}/sites",
     "devices": "/openapi/v1/{omadac}/sites/{site}/devices",
     "switch": "/openapi/v1/{omadac}/sites/{site}/switches/{mac}",

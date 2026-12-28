@@ -98,3 +98,12 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
+      - name: Server installer (generated files, compose and FreeRADIUS configuration)
+        working-directory: .
+        run: |
+          rm -f backend/.env
+          shellcheck -S warning deploy/*.sh
+          sudo ./deploy/install.sh --prepare-only --ip 192.0.2.10 --subnets 192.0.2.0/24
+          cd backend
+          sudo docker compose config --quiet
+          sudo docker compose run --rm --no-deps -T freeradius -XC | tail -3

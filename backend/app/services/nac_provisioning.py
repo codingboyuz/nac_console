@@ -67,6 +67,8 @@ class NacProvisioningService:
             quarantine_vlan=req.quarantine_vlan or self._settings.nac_quarantine_vlan,
             retransmit=server.retries,
             timeout=server.timeout,
+            coa_port=server.coa_port,
+            source_interface=device.mgmt_interface,
         )
         try:
             return adapter_of(device).nac.provision(device.family, spec)

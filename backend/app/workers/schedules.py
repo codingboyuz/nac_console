@@ -23,6 +23,7 @@ from app.services.job_service import JobSubmit
 
 log = get_logger(__name__)
 SETTINGS_KEY = "schedules"
+TICK_SLACK_SECONDS = 1.0
 LAST_RUN = "sched:last:{}"
 
 
@@ -45,7 +46,9 @@ async def tick(services: Any, now: float | None = None) -> list[uuid.UUID]:
             continue
         key = LAST_RUN.format(entry.name)
         last = await services.redis.get(key)
-        if last and now - float(last) < entry.interval_seconds:
+        # The beat tick is a multiple of most intervals; without slack a tick arriving a few
+        # milliseconds early would postpone the run by a whole tick (30 s became 45 s).
+        if last and now - float(last) < entry.interval_seconds - TICK_SLACK_SECONDS:
             continue
         principal = await _service_principal(services, entry.run_as)
         if principal is None:

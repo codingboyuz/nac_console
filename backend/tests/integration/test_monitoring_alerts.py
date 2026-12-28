@@ -3,6 +3,8 @@ event alerts, maintenance windows, discovery proposals/adoption, settings, parti
 
 from __future__ import annotations
 
+import contextlib
+import socket
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -11,8 +13,13 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select, text
 
+from app.core.exceptions import DeviceTimeout
 from app.core.rbac import Role
+from app.domain.devices import DeviceProtocol, DeviceStatus
+from app.models.device import Device
 from app.models.monitoring import Alert, AlertDelivery, MetricSample
+from app.repositories.uow import UnitOfWork
+from app.services.connection_service import tcp_probe
 from app.services.notifications import ChannelError, Notification
 from tests.e2e.snmp_simulator import SnmpSimulator, huawei_switch_mib
 from tests.fakes import FakeLab, install
@@ -230,6 +237,121 @@ async def test_device_offline_event_alert(
     await client.post(f"/api/v1/devices/{dev}/test-connection", headers=headers)
     assert (await client.get("/api/v1/alerts?state=FIRING", headers=headers)).json()["total"] == 0
     await app.state.services.alerts.drain()
+
+
+async def test_snmp_poll_drives_device_status(
+    client: AsyncClient,
+    app: Any,
+    auth_headers: Any,
+    lab: FakeLab,
+    channels: dict[str, RecordingChannel],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dead switch is noticed by the 30 s SNMP poll, not only by the next SSH session."""
+    headers = await auth_headers(Role.NETWORK_ADMIN)
+    snmp = await client.post(
+        "/api/v1/credentials",
+        json={"name": "s", "kind": "snmp_v2c", "community": "Fake-c0mmunity"},
+        headers=headers,
+    )
+    dev = await _device(client, headers, snmp_credential_id=snmp.json()["id"])
+    connector = app.state.services.connector
+    snmp_ok, port_open, probes = True, True, []
+
+    def probe(host: str, port: int, timeout: float) -> bool:
+        probes.append((host, port))
+        return port_open
+
+    execute = connector._execute
+
+    def fake_execute(params: Any, operation: Any) -> Any:
+        if params.protocol is not DeviceProtocol.SNMP:
+            return execute(params, operation)
+        if not snmp_ok:
+            raise DeviceTimeout("SNMP request timed out")
+        return "answer"
+
+    monkeypatch.setattr(connector, "_probe", probe)
+    monkeypatch.setattr(connector, "_execute", fake_execute)
+
+    async def poll() -> str:
+        async with UnitOfWork(app.state.services.db) as uow:
+            row = await uow.session.get(Device, uuid.UUID(dev))
+        with contextlib.suppress(DeviceTimeout):
+            await connector.run_snmp(row, lambda _: None)
+        return str((await client.get(f"/api/v1/devices/{dev}", headers=headers)).json()["status"])
+
+    async def firing() -> list[str]:
+        page = await client.get("/api/v1/alerts?state=FIRING", headers=headers)
+        return [a["alert_type"] for a in page.json()["items"]]
+
+    assert await poll() == "ONLINE"
+    probes.clear()
+    assert await poll() == "ONLINE"
+    assert probes == []  # healthy devices cost no extra connection
+
+    snmp_ok = False  # SNMP fault only: the management port still answers
+    assert await poll() == "ONLINE"
+    assert probes == [("192.0.2.1", 22)]
+    assert await firing() == []
+
+    port_open = False  # switched off
+    assert await poll() == "UNREACHABLE"
+    assert await poll() == "UNREACHABLE"
+    assert await firing() == ["device_offline"]
+
+    snmp_ok = True  # SNMP is back before SSH: not manageable yet
+    assert await poll() == "UNREACHABLE"
+    port_open = True
+    assert await poll() == "ONLINE"
+    assert await firing() == []
+
+    for status in ("AUTH_FAILED", "MAINTENANCE"):  # a poll must not hide these
+        async with UnitOfWork(app.state.services.db) as uow:
+            (await uow.session.get(Device, uuid.UUID(dev))).status = DeviceStatus(status)
+            await uow.commit()
+        assert await poll() == status
+    await app.state.services.alerts.drain()
+
+
+async def test_snmp_only_device_is_confirmed_by_a_second_poll(
+    client: AsyncClient, app: Any, auth_headers: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = await auth_headers(Role.NETWORK_ADMIN)
+    snmp = await client.post(
+        "/api/v1/credentials",
+        json={"name": "s", "kind": "snmp_v2c", "community": "Fake-c0mmunity"},
+        headers=headers,
+    )
+    cred = snmp.json()["id"]
+    dev = await _device(
+        client, headers, protocol="snmp", credential_id=cred, snmp_credential_id=cred
+    )
+    connector = app.state.services.connector
+    answers = iter([False, True, False, False])
+
+    def execute(params: Any, operation: Any) -> str:
+        if not next(answers):
+            raise DeviceTimeout("SNMP request timed out")
+        return "answer"
+
+    monkeypatch.setattr(connector, "_execute", execute)
+    async with UnitOfWork(app.state.services.db) as uow:
+        row = await uow.session.get(Device, uuid.UUID(dev))
+    statuses = []
+    for _ in range(2):
+        with pytest.raises(DeviceTimeout):
+            await connector.run_snmp(row, lambda _: None)
+        got = await client.get(f"/api/v1/devices/{dev}", headers=headers)
+        statuses.append(got.json()["status"])
+    assert statuses == ["UNKNOWN", "UNREACHABLE"]
+
+
+def test_tcp_probe() -> None:
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port = server.getsockname()[1]
+        assert tcp_probe("127.0.0.1", port, 1.0)
+    assert not tcp_probe("127.0.0.1", port, 0.5)
 
 
 async def test_discovery_proposals_and_adoption(

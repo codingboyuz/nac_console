@@ -37,6 +37,13 @@ on a real, authorized lab device before production use. Note the device model an
 - [ ] FreeRADIUS 3.2 rlm_rest JSON body/response handling with the templates in deploy/freeradius.
 
 ## Cisco IOS / IOS-XE (Catalyst)
+Checked on 2026-12-28 with a virtual IOSvL2 15.2(4.0.55)E in EVE-NG (not Catalyst hardware):
+- [x] SSH login, host-key pinning, `show version` / `show vlan brief`, SNMPv3 SHA/AES128 polling.
+- [x] SSH needs paramiko 4: this release offers only SHA-1 key exchange and `ssh-rsa`.
+- [x] Legacy 802.1X template accepted line by line; PEAP -> dynamic VLAN 999; accounting start.
+- [x] CoA Disconnect-Request -> ACK with `port 3799` under `dynamic-author` (IOS default is 1700).
+- [ ] MAB: no Access-Request was sent for an unauthenticated MAC on this image; retest on hardware.
+- [ ] `test aaa group` gets no answer: it sends no Message-Authenticator, which clients.conf requires.
 - [ ] Netmiko `cisco_ios`: enable with the credential's super password; prompt detection on stacks.
 - [ ] 'configure terminal revert timer N' + 'configure confirm' with the archive configured; behaviour without archive.
 - [ ] Parsers vs real captures: show version (IOS 15.2 and IOS-XE 17), show interfaces status / interfaces, show vlan brief, show mac address-table, show ip arp, show ip route (VRF, ECMP), show spanning-tree, show processes cpu/memory, show ip access-lists.

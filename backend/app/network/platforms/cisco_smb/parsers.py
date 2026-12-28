@@ -31,7 +31,7 @@ from app.network.parsers.routing_protocols import BgpPeer, OspfNeighbor
 from app.network.platforms.cisco_ios import parsers as ios
 from app.network.platforms.cisco_ios.parsers import clean_lines
 
-_NO_NEXTHOP = "0.0.0.0"  # noqa: S104 - connected route next hop, not a bind address
+_NO_NEXTHOP = "0.0.0.0"  # noqa: S104 - connected route next hop, not a bind address  # nosec B104
 
 
 def expand_ports(cell: str) -> list[str]:

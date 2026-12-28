@@ -33,6 +33,17 @@ registered devices and explicitly allowed subnets.
   provisioning generator.
 - RBAC (5 roles), JWT with refresh rotation, append-only audit trail, problem+json errors.
 
+## Server installation (Ubuntu, one command)
+
+```bash
+sudo git clone https://github.com/codingboyuz/nac_console.git /opt/nac_console
+cd /opt/nac_console && sudo ./deploy/install.sh
+```
+
+Installs Docker, generates all secrets, configures **FreeRADIUS** (certificates, clients, PEAP),
+builds and starts the stack, creates the admin and registers FreeRADIUS in the console. The full
+guide, including the exact switch commands per vendor, is **[INSTALL.md](INSTALL.md)** (Uzbek).
+
 ## Quick start (Windows, one click)
 
 `start.bat` (repo root) starts the backend and the web console in two windows and opens
