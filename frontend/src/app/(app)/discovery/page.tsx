@@ -114,7 +114,7 @@ export default function DiscoveryPage() {
         </div>
         <Card title="Topilgan qurilmalar" className="xl:col-span-2" bodyClassName="p-0">
           {!runId ? (
-            <Empty title="Skanerlash boshlanmagan" icon={<Radar />}>Chapdagi formada subnet kiriting. Topilgan qurilmalar shu yerda taklif sifatida chiqadi va siz ularni inventarga qo&apos;shasiz.</Empty>
+            <Empty title="Skanerlash boshlanmagan" icon={<Radar />}>Subnet kiritib, skanerlashni boshlang. Topilgan qurilmalar shu yerda taklif sifatida chiqadi va siz ularni inventarga qo&apos;shasiz.</Empty>
           ) : run.isPending ? (
             <Loading />
           ) : run.error ? (

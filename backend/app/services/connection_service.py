@@ -242,7 +242,9 @@ class DeviceConnector:
             async with self.factory.slot(str(device.id)):
                 result = await anyio.to_thread.run_sync(self._execute, params, operation)
         except DeviceUnreachable:
-            await self._set_status(device, DeviceStatus.UNREACHABLE)
+            # Busy VTY lines or a dropped banner are not an outage while the port still accepts.
+            if device.protocol not in _TCP_TRANSPORTS or not await self._port_open(device):
+                await self._set_status(device, DeviceStatus.UNREACHABLE)
             raise
         except DeviceAuthFailed:
             await self._set_status(device, DeviceStatus.AUTH_FAILED)

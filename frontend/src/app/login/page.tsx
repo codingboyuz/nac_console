@@ -26,7 +26,7 @@ function PoweringUp() {
 
 export default function LoginPage() {
   return (
-    <main className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-[1.1fr_1fr] lg:grid-rows-1">
+    <main className="grid min-h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr] lg:grid-cols-[1.1fr_1fr] lg:grid-rows-1">
       <section className="flex flex-col gap-6 bg-petrol-800 px-6 py-6 text-white lg:p-12">
         <div className="flex items-center gap-2.5">
           <BrandMark className="h-8 w-8" />

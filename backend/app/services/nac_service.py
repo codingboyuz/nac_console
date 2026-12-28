@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from redis.asyncio import Redis
@@ -35,6 +35,8 @@ log = get_logger(__name__)
 _FAILS = "nac:fails:{}"
 FAIL_THRESHOLD = 5
 FAIL_WINDOW = 300
+NAS_REBOOT = "NAS-Reboot"
+LATE_START = timedelta(minutes=5)
 
 
 class EndpointRepository(Repository[Endpoint]):
@@ -72,6 +74,18 @@ class AccountingRequest:
     input_octets: int = 0
     output_octets: int = 0
     terminate_cause: str | None = None
+
+
+def _is_late_start(row: NacSession, mac: str, now: datetime) -> bool:
+    """A repeated Start that arrives after the Stop. It must not revive the session: no second
+    Stop will follow. After a reported reboot the same id really is a new session."""
+    return (
+        row.status == "STOPPED"
+        and row.mac == mac
+        and row.terminate_cause != NAS_REBOOT
+        and row.stopped_at is not None
+        and now - row.stopped_at < LATE_START
+    )
 
 
 class NacService:
@@ -234,9 +248,13 @@ class NacService:
                 uow.session.add(row)
                 await uow.session.flush()
             if req.status_type == "Start":
-                if row.status == "STOPPED":  # a rebooted switch counts its session ids from 1 again
+                if _is_late_start(row, mac, now):
+                    return
+                if row.status == "STOPPED" or row.mac != mac:
+                    # A rebooted switch counts its session ids from 1 again.
                     row.status, row.mac, row.started_at = "ACTIVE", mac, now
                     row.stopped_at = row.terminate_cause = row.username = row.framed_ip = None
+                    row.vlan = row.nas_port_id = None
                 # The Stop of an earlier session was lost on the way: a MAC is in one place only.
                 await uow.session.execute(
                     update(NacSession)
@@ -275,7 +293,7 @@ class NacService:
             result = await uow.session.execute(
                 update(NacSession)
                 .where(NacSession.nas_ip == nas_ip, NacSession.status == "ACTIVE")
-                .values(status="STOPPED", stopped_at=now, terminate_cause="NAS-Reboot")
+                .values(status="STOPPED", stopped_at=now, terminate_cause=NAS_REBOOT)
             )
             await uow.commit()
         return int(result.rowcount)  # type: ignore[attr-defined]

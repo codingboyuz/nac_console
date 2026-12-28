@@ -16,7 +16,7 @@ const count = (path: string, query: Record<string, string>) => () =>
 
 function Count({ href, label, value, note, tone }: { href: string; label: string; value?: number; note?: string; tone?: "bad" | "warn" }) {
   return (
-    <Link href={href} className="min-w-36 flex-1 snap-start px-4 py-3 hover:bg-slate-50">
+    <Link href={href} className="min-w-max flex-1 snap-start px-4 py-3 hover:bg-slate-50">
       <div className="whitespace-nowrap text-sm text-slate-500">{label}</div>
       <div className={cn("text-2xl font-semibold tabular-nums", tone === "bad" ? "text-red-700" : tone === "warn" ? "text-amber-700" : "text-slate-900")}>{value ?? "—"}</div>
       <div className="min-h-4 whitespace-nowrap text-xs text-slate-500">{note}</div>
@@ -90,6 +90,8 @@ export default function DashboardPage() {
   const firing = alerts.data?.items ?? [];
   const sevCount = (s: string) => firing.filter((a) => a.severity.toLowerCase() === s).length;
   const critical = sevCount("critical");
+  // Silence is only good news once the answer has arrived.
+  const alertsPending = alerts.isError ? "Ogohlantirishlarni olib bo'lmadi" : "Ogohlantirishlar yuklanmoqda...";
   const deviceName = (id?: string | null) => items.find((d) => d.id === id)?.hostname ?? (id ? id.slice(0, 8) : "—");
 
   const headline = !devices.data
@@ -106,7 +108,7 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader icon={null} title={headline} subtitle={critical ? `${critical} ta kritik ogohlantirish ochiq` : firing.length ? `${firing.length} ta ogohlantirish ochiq` : "Ochiq ogohlantirish yo'q"} />
+      <PageHeader icon={null} title={headline} subtitle={!canAlerts ? undefined : !alerts.data ? alertsPending : critical ? `${critical} ta kritik ogohlantirish ochiq` : firing.length ? `${firing.length} ta ogohlantirish ochiq` : "Ochiq ogohlantirish yo'q"} />
 
       <div className="mb-5 flex snap-x overflow-x-auto rounded-lg border border-slate-200 bg-white divide-x divide-slate-200">
         {canDev && <Count href="/devices" label="Switch'lar" value={devices.data && total} note={availability !== null ? `${availability}% ishlayapti` : undefined} />}
@@ -167,7 +169,7 @@ export default function DashboardPage() {
                 ))}
               </ul>
             ) : (
-              <p className="px-4 py-6 text-sm text-slate-500">Hozir hammasi joyida.</p>
+              <p className="px-4 py-6 text-sm text-slate-500">{alerts.data ? "Hozir hammasi joyida." : alertsPending}</p>
             )}
           </Card>
         )}

@@ -78,13 +78,13 @@ function AlertList() {
     />
     <Card bodyClassName="p-0">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-2.5">
-        <Select className="w-44" value={state} onChange={(e) => { setState(e.target.value); setOffset(0); }}>
+        <Select className="w-full sm:w-44" value={state} onChange={(e) => { setState(e.target.value); setOffset(0); }}>
           <option value="">Barcha holatlar</option>
           <option value="FIRING">{STATUS_TEXT.FIRING}</option>
           <option value="ACKNOWLEDGED">{STATUS_TEXT.ACKNOWLEDGED}</option>
           <option value="RESOLVED">{STATUS_TEXT.RESOLVED}</option>
         </Select>
-        <Select className="w-44" value={severity} onChange={(e) => { setSeverity(e.target.value); setOffset(0); }}>
+        <Select className="w-full sm:w-44" value={severity} onChange={(e) => { setSeverity(e.target.value); setOffset(0); }}>
           <option value="">Barcha darajalar</option>
           {SEVERITIES.map((s) => (
             <option key={s} value={s}>{STATUS_TEXT[s.toUpperCase()] ?? s}</option>

@@ -23,7 +23,7 @@ from app.core.logging import get_logger
 from app.domain.devices import DeviceProtocol, DeviceStatus
 from app.models.device import Device
 from app.network import reachability
-from app.network.reachability import PortState
+from app.network.reachability import Answer, PortState
 from app.repositories.uow import UnitOfWork
 from app.services.connection_service import DeviceConnector
 from app.services.monitoring_service import MonitoringService
@@ -34,6 +34,10 @@ LEADER_KEY = "watch:leader"
 LEADER_TTL = 10
 MAX_PARALLEL_PROBES = 64
 MAX_LAG = 1.0
+# A switch that ignores pings is asked on its SSH port. That uses up a VTY line and a log entry,
+# so after a few such rounds it is asked less often.
+PORT_ONLY_ROUNDS = 5
+PORT_ONLY_GAP = 15.0
 TRAP_MIN_GAP = 1.0
 _WATCHED_PROTOCOLS = {
     DeviceProtocol.SSH,
@@ -41,7 +45,7 @@ _WATCHED_PROTOCOLS = {
     DeviceProtocol.TELNET,
 }
 
-Answers = Callable[[str, int, float], Awaitable[bool]]
+Answers = Callable[[str, int, float], Awaitable[Answer]]
 TcpState = Callable[[str, int, float], Awaitable[PortState]]
 
 
@@ -95,6 +99,8 @@ class WatchService:
         self._trap_port = settings.snmp_trap_port
         self._token = uuid.uuid4().hex
         self._failures: dict[uuid.UUID, int] = {}
+        self._port_only: dict[uuid.UUID, int] = {}
+        self._not_before: dict[uuid.UUID, float] = {}
         self._by_host: dict[str, Target] = {}
         self._polls: dict[uuid.UUID, asyncio.Task[None]] = {}
         self._again: set[uuid.UUID] = set()
@@ -185,6 +191,8 @@ class WatchService:
         self._by_host = {t.host: t for t in targets}
         known = {t.id for t in targets}
         self._failures = {k: v for k, v in self._failures.items() if k in known}
+        self._port_only = {k: v for k, v in self._port_only.items() if k in known}
+        self._not_before = {k: v for k, v in self._not_before.items() if k in known}
         watched = [
             t
             for t in targets
@@ -208,8 +216,12 @@ class WatchService:
                     self._request_poll(target)
                 return
             started = time.monotonic()
-            if await self._answers(target.host, target.port, self._timeout):
+            if started < self._not_before.get(target.id, 0.0):
+                return
+            answer = await self._answers(target.host, target.port, self._timeout)
+            if answer:
                 self._failures.pop(target.id, None)
+                self._pace(target.id, answer)
                 return
             if time.monotonic() - started > 2 * self._timeout + MAX_LAG:
                 return  # this server itself was stalled, so the silence proves nothing
@@ -218,6 +230,16 @@ class WatchService:
         if failures >= self._needed:
             self._failures.pop(target.id, None)
             await self._connector.mark(target.id, DeviceStatus.UNREACHABLE)
+
+    def _pace(self, device_id: uuid.UUID, answer: Answer) -> None:
+        if answer is not Answer.PORT:
+            self._port_only.pop(device_id, None)
+            self._not_before.pop(device_id, None)
+            return
+        rounds = self._port_only.get(device_id, 0) + 1
+        self._port_only[device_id] = rounds
+        if rounds >= PORT_ONLY_ROUNDS:
+            self._not_before[device_id] = time.monotonic() + PORT_ONLY_GAP
 
     # --- traps -------------------------------------------------------------------------------
     def on_trap(self, host: str) -> None:

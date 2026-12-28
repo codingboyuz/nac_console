@@ -140,13 +140,17 @@ async def simulate(body: SimulateIn, services: Services, actor: Read) -> Decisio
         known = await services.nac.endpoint(mac)
     except NotFound:  # unknown endpoints simulate with defaults
         known = None
+    zone = services.settings.local_zone
+    at = body.at or datetime.now(UTC)
+    if at.tzinfo is None:  # a time without an offset means the clock on the wall
+        at = at.replace(tzinfo=zone)
     facts = RequestFacts(
         mac=mac,
         username=body.username,
         auth_method=body.auth_method,
         user_groups=frozenset(body.user_groups),
         site=body.site,
-        now=(body.at or datetime.now(UTC)).astimezone(services.settings.local_zone),
+        now=at.astimezone(zone),
         registered=(
             body.registered if body.registered is not None else bool(known and known.registered)
         ),

@@ -207,7 +207,7 @@ export function StatStrip({
             <div className={cn("mt-1 text-xl font-semibold tabular-nums", tones[it.tone ?? "default"])}>{it.value}</div>
           </>
         );
-        const cls = cn("min-w-32 flex-1 snap-start px-4 py-3 text-left", it.active && "bg-blue-50 shadow-[inset_0_-2px_0_0_var(--color-blue-600)]");
+        const cls = cn("min-w-max flex-1 snap-start px-4 py-3 text-left", it.active && "bg-blue-50 shadow-[inset_0_-2px_0_0_var(--color-blue-600)]");
         return it.onClick ? (
           <button key={it.label} onClick={it.onClick} className={cn(cls, "transition-colors hover:bg-slate-50")}>
             {body}
@@ -550,7 +550,8 @@ export function DiffView({ diff }: { diff: string }) {
 
 export function KV({ items }: { items: [ReactNode, ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-1 gap-x-8 text-sm sm:grid-cols-2">
+    <div className="@container">
+    <dl className="grid grid-cols-1 gap-x-8 text-sm @lg:grid-cols-2">
       {items.map(([k, v], i) => (
         <div key={i} className="flex justify-between gap-3 border-b border-slate-100 py-2">
           <dt className="shrink-0 text-slate-500">{k}</dt>
@@ -558,6 +559,7 @@ export function KV({ items }: { items: [ReactNode, ReactNode][] }) {
         </div>
       ))}
     </dl>
+    </div>
   );
 }
 

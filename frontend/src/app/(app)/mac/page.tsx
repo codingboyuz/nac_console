@@ -45,7 +45,7 @@ function CollectButton({ kind }: { kind: "mac-addresses" | "arp" }) {
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <Select className="w-56" value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
         <option value="">— qurilma —</option>
         {devices.data?.items.map((d) => (

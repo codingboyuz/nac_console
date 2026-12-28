@@ -7,10 +7,18 @@ import ipaddress
 import os
 import socket
 import struct
-from enum import StrEnum
+from enum import IntEnum, StrEnum
 
 ICMP_HEAD_START = 0.3  # seconds an echo reply has before the TCP connection is tried as well
 _PAYLOAD = b"nac-console"
+
+
+class Answer(IntEnum):
+    """Truthy when the device answered at all."""
+
+    NONE = 0
+    ECHO = 1
+    PORT = 2  # only its management port answered, which cost the switch a connection
 
 
 class PortState(StrEnum):
@@ -53,18 +61,18 @@ async def tcp_state(host: str, port: int, wait: float) -> PortState:
     return PortState.OPEN
 
 
-async def answers(host: str, port: int, wait: float) -> bool:
-    """True when the device replies to a ping or on its management port within ``wait`` seconds.
+async def answers(host: str, port: int, wait: float) -> Answer:
+    """Whether the device replies to a ping or on its management port within ``wait`` seconds.
 
     A refused connection counts as an answer: a switch with all its VTY lines busy is not down.
     """
     echo = asyncio.ensure_future(ping(host, wait))
     done, _ = await asyncio.wait({echo}, timeout=min(ICMP_HEAD_START, wait))
     if done and echo.result():
-        return True
+        return Answer.ECHO
     tcp = asyncio.ensure_future(tcp_state(host, port, wait))
     if await tcp is not PortState.SILENT:
         echo.cancel()
         await asyncio.gather(echo, return_exceptions=True)
-        return True
-    return await echo
+        return Answer.PORT
+    return Answer.ECHO if await echo else Answer.NONE

@@ -43,7 +43,7 @@ class AlertDeliverer:
     async def deliver(self, delivery_id: uuid.UUID) -> str:
         """One attempt; records the outcome. Returns SENT | RETRY | DEAD."""
         async with UnitOfWork(self._db) as uow:
-            delivery = await uow.session.get(AlertDelivery, delivery_id)
+            delivery = await uow.session.get(AlertDelivery, delivery_id, with_for_update=True)
             if delivery is None or delivery.status in {"SENT", "DEAD"}:
                 return delivery.status if delivery else "DEAD"
             alert = await uow.session.get(Alert, delivery.alert_id)

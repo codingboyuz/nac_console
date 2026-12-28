@@ -1,5 +1,6 @@
 "use client";
 
+import { byPortNumber } from "@/components/port-panel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Cable, Eye, Power, RefreshCw, Settings2 } from "lucide-react";
 import { useState } from "react";
@@ -80,7 +81,7 @@ export function InterfacesTab({ device }: { device: Device }) {
             </tr>
           </thead>
           <tbody>
-            {q.data.map((i) => (
+            {[...q.data].sort(byPortNumber).map((i) => (
               <tr key={i.name} className="hover:bg-slate-50">
                 <Td className="font-mono text-xs">
                   {i.name} {i.is_uplink && <Badge tone="sky">uplink</Badge>}

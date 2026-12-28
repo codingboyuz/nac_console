@@ -157,6 +157,26 @@ async def test_silence_while_the_server_was_stalled_does_not_count(
     assert await _status(app, dev) is DeviceStatus.ONLINE
 
 
+async def test_switch_that_ignores_pings_is_asked_less_often(
+    app: Any, watch: WatchService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str] = []
+
+    async def port_only(host: str, port: int, wait: float) -> reachability.Answer:
+        asked.append(host)
+        return reachability.Answer.PORT
+
+    monkeypatch.setattr(watch, "_answers", port_only)
+    dev = await _add(app)
+    for _ in range(20):
+        await watch.check_all()
+    assert len(asked) == watch_service.PORT_ONLY_ROUNDS
+    watch._not_before[dev] = 0.0  # the pause is over
+    await watch.check_all()
+    assert len(asked) == watch_service.PORT_ONLY_ROUNDS + 1
+    assert await _status(app, dev) is DeviceStatus.ONLINE
+
+
 async def test_only_one_instance_watches(app: Any, watch: WatchService, settings: Any) -> None:
     s = app.state.services
     other = WatchService(settings, s.db, s.redis, s.connector, s.monitoring)

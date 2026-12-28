@@ -13,6 +13,8 @@ import { fmtDate, fmtUptime } from "@/lib/format";
 import { P } from "@/lib/perms";
 import type { Device, TestConnection } from "@/lib/types";
 
+const METRIC_TEXT: Record<string, string> = { cpu: "CPU", memory: "Xotira", temperature: "Harorat", uptime: "Ishlash vaqti" };
+
 export function OverviewTab({ device }: { device: Device }) {
   const qc = useQueryClient();
   const router = useRouter();
@@ -144,8 +146,8 @@ export function OverviewTab({ device }: { device: Device }) {
             {deviceMetrics.length ? (
               <KV
                 items={deviceMetrics.map(([k, v]) => [
-                  k,
-                  v === null ? "—" : k === "uptime" ? fmtUptime(v) : ["cpu", "memory"].includes(k) ? `${v.toFixed(1)}%` : String(v),
+                  METRIC_TEXT[k] ?? k,
+                  v === null ? "—" : k === "uptime" ? fmtUptime(v) : ["cpu", "memory"].includes(k) ? `${v.toFixed(1)}%` : k === "temperature" ? `${v}°C` : String(v),
                 ])}
               />
             ) : (

@@ -6,9 +6,13 @@ import { cn } from "@/lib/format";
 import type { Device, Interface } from "@/lib/types";
 
 /** Sockets on the front: physical ports only, not VLAN, loopback or aggregate interfaces. */
-const PHYSICAL = /^(?:XGigabit|TenGigabit|TwentyFiveGig|FortyGig|HundredGig|GigabitE|Gigabit|FastEthernet|Ethernet|Eth|MultiGE|25GE|40GE|100GE|10GE|GE|gi|te|fa)[a-zA-Z]*\s*\d/i;
+const PHYSICAL =
+  /^(?:(?:X|Two|Five|Ten-?|Forty)?Gigabit|TwentyFiveGig|HundredGig|FastEthernet|Ethernet|Eth|MultiGE|\d{2,3}GE|GE|gi|te|fa|tw|fi|fo|hu)[a-zA-Z]*\s*\d/i;
 
 export const isPhysical = (name: string) => PHYSICAL.test(name) && !name.includes(".") && !/^(MEth|NULL)/i.test(name);
+
+/** 1, 2, 10 instead of 1, 10, 2: the panel and the table follow the numbers on the switch. */
+export const byPortNumber = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "en", { numeric: true });
 
 type State = "up" | "down" | "off" | "stale";
 const STATE_TEXT: Record<State, string> = {
@@ -39,7 +43,7 @@ export function useInterfaces(device: Pick<Device, "id">, enabled = true) {
  */
 export function PortPanel({ device, onPick, className }: { device: Device; onPick?: (name: string) => void; className?: string }) {
   const { data } = useInterfaces(device);
-  const ports = (data ?? []).filter((i) => isPhysical(i.name));
+  const ports = (data ?? []).filter((i) => isPhysical(i.name)).sort(byPortNumber);
   if (!ports.length) return null;
   const reachable = device.status !== "UNREACHABLE" && device.status !== "OFFLINE";
   const up = ports.filter((p) => stateOf(p, reachable) === "up").length;

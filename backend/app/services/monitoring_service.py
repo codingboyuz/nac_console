@@ -23,7 +23,6 @@ from app.models.monitoring import MetricSample
 from app.models.network_state import Interface
 from app.network.platforms import Q, adapter_of
 from app.network.ports import DeviceDriver
-from app.network.snmp.collector import InterfaceSample
 from app.repositories.uow import UnitOfWork
 from app.services.alert_service import AlertService
 from app.services.collection_service import CollectionService
@@ -131,12 +130,17 @@ class MonitoringService:
             samples += [Sample("fan_ok", float(ok), idx) for idx, ok in entity.fans_ok.items()]
             samples += [Sample("power_ok", float(ok), idx) for idx, ok in entity.power_ok.items()]
         polled = data.get("interfaces", [])
-        ports = Ports(
-            [i.name for i in polled if i.admin_up is False], await self._sync_ports(device, polled)
+        ports = await self._sync_ports(
+            device,
+            {
+                i.name: (i.admin_up, i.oper_up)
+                for i in polled
+                if i.admin_up is not None and i.oper_up is not None
+            },
         )
         now = time.time()
         for iface in polled:
-            if iface.admin_up:
+            if iface.admin_up and iface.oper_up is not None:
                 samples.append(Sample("if_oper", 1.0 if iface.oper_up else 0.0, iface.name))
             key = _LAST.format(device.id, iface.if_index)
             previous = await self._redis.get(key)
@@ -166,10 +170,9 @@ class MonitoringService:
                 samples.append(Sample("if_util_pct", round(util, 2), iface.name))
         return samples, ports
 
-    async def _sync_ports(self, device: Device, polled: list[InterfaceSample]) -> set[str]:
-        """Keep the stored port states current, so the port table does not wait for a re-read.
-        Returns the ports that lost their link since the last look."""
-        states = {i.name: (i.admin_up, i.oper_up) for i in polled}
+    async def _sync_ports(self, device: Device, states: dict[str, tuple[bool, bool]]) -> Ports:
+        """Keep the stored port states (admin, oper) current, so the port table does not wait for
+        a re-read. Ports the switch did not answer for must be left out of ``states``."""
         changed: list[str] = []
         went_down: set[str] = set()
         async with UnitOfWork(self._db) as uow:
@@ -189,7 +192,7 @@ class MonitoringService:
             await self._events.emit(
                 "interfaces_changed", device_id=str(device.id), interfaces=changed
             )
-        return went_down
+        return Ports([name for name, (admin, _) in states.items() if not admin], went_down)
 
     async def _poll_cli(
         self, principal: Principal | None, device: Device, scope: str
@@ -207,17 +210,18 @@ class MonitoringService:
         outputs = await self._collection.run(device, run, principal)
         parsers = adapter.parsers
         samples: list[Sample] = []
-        ports = Ports([], set())
         if Q.CPU in outputs:
             samples.append(Sample("cpu", parsers.parse_cpu_usage(outputs[Q.CPU]).current_percent))
         if Q.MEMORY in outputs:
             samples.append(
                 Sample("memory", parsers.parse_memory_usage(outputs[Q.MEMORY]).used_percent)
             )
-        for row in parsers.parse_interface_brief(outputs.get(Q.INTERFACES_BRIEF, "")):
-            if row.admin_down:
-                ports.disabled.append(row.name)
-            else:
+        brief = parsers.parse_interface_brief(outputs.get(Q.INTERFACES_BRIEF, ""))
+        ports = await self._sync_ports(
+            device, {r.name: (not r.admin_down, r.phy == "up") for r in brief}
+        )
+        for row in brief:
+            if not row.admin_down:
                 samples.append(Sample("if_oper", 1.0 if row.phy == "up" else 0.0, row.name))
             if row.in_util is not None and row.out_util is not None:
                 samples.append(Sample("if_util_pct", max(row.in_util, row.out_util), row.name))

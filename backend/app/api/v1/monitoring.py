@@ -142,14 +142,16 @@ async def list_alerts(
         paging.sort or "-last_seen",
         {"state": state, "severity": severity, "device_id": device_id},
     )
-    return page_of(await services.alerts.search(query), AlertOut)
+    return page_of(await services.alerts.search(query, actor), AlertOut)
 
 
 @router.get("/alerts/{alert_id}/deliveries", response_model=list[DeliveryOut], tags=["alerts"])
 async def deliveries(
     alert_id: uuid.UUID, services: Services, actor: AlertRead
 ) -> list[DeliveryOut]:
-    return [DeliveryOut.model_validate(d) for d in await services.alerts.deliveries(alert_id)]
+    return [
+        DeliveryOut.model_validate(d) for d in await services.alerts.deliveries(alert_id, actor)
+    ]
 
 
 @router.post("/alerts/{alert_id}/ack", response_model=AlertOut, tags=["alerts"])

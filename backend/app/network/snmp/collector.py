@@ -31,8 +31,8 @@ class InterfaceSample:
     if_index: int
     name: str
     alias: str | None
-    admin_up: bool
-    oper_up: bool
+    admin_up: bool | None  # None: the switch did not answer for this column
+    oper_up: bool | None
     speed_mbps: int | None
     counters: InterfaceCounters
 
@@ -79,6 +79,10 @@ async def _raw(client: SnmpClient, oid: str) -> dict[str, Any]:
         return {}
 
 
+def _is_up(status: Any) -> bool | None:
+    return None if status is None else status == 1
+
+
 async def collect_interfaces(client: SnmpClient) -> list[InterfaceSample]:
     cols = {key: await _column(client, oid) for key, oid in oids.IF_TABLE_COLUMNS.items()}
     samples: list[InterfaceSample] = []
@@ -103,8 +107,8 @@ async def collect_interfaces(client: SnmpClient) -> list[InterfaceSample]:
                 if_index=index,
                 name=name,
                 alias=cols["alias"].get(index) or None,
-                admin_up=cols["admin"].get(index) == 1,
-                oper_up=cols["oper"].get(index) == 1,
+                admin_up=_is_up(cols["admin"].get(index)),
+                oper_up=_is_up(cols["oper"].get(index)),
                 speed_mbps=cols["high_speed"].get(index),
                 counters=counters,
             )

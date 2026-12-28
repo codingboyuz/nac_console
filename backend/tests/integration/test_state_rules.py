@@ -12,18 +12,26 @@ from httpx import AsyncClient
 from pydantic import SecretStr, ValidationError
 from sqlalchemy import func, select, update
 
+from app.api.v1.ws import GroupScope
+from app.core.exceptions import DeviceUnreachable, NotFound
 from app.core.rbac import Role
+from app.domain.identity import Principal
 from app.models.audit import AuditLog
-from app.models.device import Device
+from app.models.device import Device, DeviceGroup
 from app.models.job import Job
-from app.models.monitoring import MetricSample
+from app.models.monitoring import AlertDelivery, MetricSample
 from app.models.nac import Endpoint
+from app.models.network_state import Interface
+from app.network.snmp import oids
+from app.repositories.base import ListQuery
 from app.repositories.uow import UnitOfWork
 from app.schemas.auth import UserCreate
+from app.schemas.devices import CredentialCreate
 from app.services.monitoring_service import MAX_POINTS, Point, thin_out
-from app.services.notifications import Notification
+from app.services.notifications import ChannelError, Notification
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.e2e.snmp_simulator import SnmpSimulator, huawei_switch_mib
+from tests.fakes import FakeLab, install
 
 TOKEN = {"X-Internal-Token": "test-internal-token-" + "y" * 32}
 PORT = "GigabitEthernet0/0/2"
@@ -93,6 +101,7 @@ async def test_port_alert_life(
         assert await poll(DOWN) == []
         assert await poll(UP) == []
         assert await poll(DOWN) == ["interface_down"]
+        await s.alerts.drain()
         assert await poll(UP) == []
         await s.alerts.drain()
         assert [n.text.split(":")[0] for n in recorder.sent] == [
@@ -196,6 +205,10 @@ async def test_sessions_follow_the_switch(client: AsyncClient, auth_headers: Any
         "2": "ACTIVE",
         "3": "ACTIVE",
     }
+    # A repeated Start that arrives after the session ended must not revive it.
+    await _radius(client, "Start", Acct_Session_Id="1", **a)
+    assert (await _sessions(client, headers))["1"][0] == "STOPPED"
+    assert (await _sessions(client, headers))["2"][0] == "ACTIVE"
     # The switch reboots: no client, no session id, no Stop for anybody. Then ids start over.
     await _radius(client, "Accounting-On")
     assert {v[0] for v in (await _sessions(client, headers)).values()} == {"STOPPED"}
@@ -203,6 +216,10 @@ async def test_sessions_follow_the_switch(client: AsyncClient, auth_headers: Any
     active = (await client.get("/api/v1/nac/sessions", headers=headers)).json()
     assert [(r["acct_session_id"], r["mac"]) for r in active] == [("1", "00:11:22:33:44:02")]
     assert active[0]["stopped_at"] is None
+    # Power was cut, nothing was reported: the id now belongs to somebody else.
+    await _radius(client, "Start", Acct_Session_Id="1", **a)
+    active = (await client.get("/api/v1/nac/sessions", headers=headers)).json()
+    assert [(r["acct_session_id"], r["mac"]) for r in active] == [("1", "00:11:22:33:44:01")]
 
 
 async def test_time_window_uses_local_time(
@@ -225,6 +242,7 @@ async def test_time_window_uses_local_time(
 
     assert await decided("2026-06-01T05:00:00Z") == "office-hours"  # 10:00 in Tashkent
     assert await decided("2026-06-01T15:00:00Z") == "default-quarantine"  # 20:00
+    assert await decided("2026-06-01T14:00:00") == "office-hours"  # no offset: local time
     with pytest.raises(ValidationError, match="unknown time zone"):
         make_settings(timezone="Asia/Nowhere")
 
@@ -275,6 +293,13 @@ async def test_routine_jobs_stay_out_of_the_way(
         audited = set((await uow.session.scalars(select(AuditLog.operation))).all())
     assert "job.submit:backup.run" in audited
     assert "job.submit:poll.metrics" not in audited
+
+    # The same kind of job started by a person is not routine.
+    device = (await client.get("/api/v1/devices", headers=admin)).json()["items"][0]["id"]
+    body = {"type": "collect.vlans", "target_devices": [device]}
+    assert (await client.post("/api/v1/jobs", json=body, headers=admin)).is_success
+    await s.inline_dispatcher.drain()
+    assert "collect.vlans" in await types("?routine=false")
 
     assert await s.jobs.purge(90) == 0
     async with UnitOfWork(s.db) as uow:
@@ -341,3 +366,143 @@ def test_thin_out_keeps_ports_apart() -> None:
     assert {(p.interface, p.value) for p in thin} == {("a", 0.0), ("b", 1.0)}
     assert thin_out(points[:5], 20) == points[:5]
     assert thin_out([Point(start, None, None)] * 3, 1)[0].value is None
+
+
+class Refusing(Recorder):
+    async def send(self, note: Notification, destination: dict[str, Any]) -> None:
+        raise ChannelError("down")
+
+
+async def test_nobody_hears_down_after_it_was_resolved(app: Any) -> None:
+    alerts = app.state.services.alerts
+    device = await _row(app, await _device(app))
+    broken, works = Refusing(), Recorder()
+    alerts.channels = {"webhook": broken, "telegram": works}
+
+    async def later(_: uuid.UUID) -> None:
+        return None
+
+    alerts.deliverer.dispatch = later
+    alert = await alerts.open("device_offline", device, "SW-01 is unreachable")
+    first = {d.channel: d.id for d in await _deliveries(app, alert.id)}
+    assert await alerts.deliver(first["webhook"]) == "RETRY"
+    assert await alerts.deliver(first["telegram"]) == "SENT"
+    await alerts.resolve_key(alert.dedupe_key)
+    alerts.channels = {"webhook": works, "telegram": works}
+    for row in await _deliveries(app, alert.id):
+        await alerts.deliver(row.id)
+    assert [n.payload["state"] for n in works.sent] == ["FIRING", "RESOLVED"]
+    assert [(d.channel, d.event) for d in await _deliveries(app, alert.id) if d.status == "SENT"]
+
+
+async def _deliveries(app: Any, alert_id: uuid.UUID) -> list[AlertDelivery]:
+    async with UnitOfWork(app.state.services.db) as uow:
+        stmt = select(AlertDelivery).where(AlertDelivery.alert_id == alert_id)
+        return list((await uow.session.scalars(stmt)).all())
+
+
+async def test_rule_switched_on_again_sees_a_port_that_is_still_down(
+    client: AsyncClient, app: Any, auth_headers: Any, recorder: Recorder
+) -> None:
+    headers = await auth_headers(Role.NETWORK_ADMIN)
+    s = app.state.services
+    device = await _row(app, await _device(app))
+    rules = (await client.get("/api/v1/alert-rules", headers=headers)).json()
+    rule = next(r for r in rules if r["name"] == "interface-down")
+    rule.pop("id")
+
+    async def port(name: str, value: float) -> None:
+        await s.alerts.process_sample(device, "if_oper", value, name)
+
+    await port("Gi1", 1)
+    await port("Gi1", 0)
+    await port("Gi2", 0)  # never used
+    assert await _open_types(client, headers) == ["interface_down"]
+    for enabled in (False, True):
+        body = {**rule, "enabled": enabled}
+        assert (await client.put("/api/v1/alert-rules", json=body, headers=headers)).is_success
+        assert await _open_types(client, headers) == []
+    await port("Gi1", 0)
+    await port("Gi2", 0)
+    assert await _open_types(client, headers) == ["interface_down"]
+    await s.alerts.drain()
+
+
+async def test_unanswered_column_changes_nothing(
+    client: AsyncClient, app: Any, auth_headers: Any, recorder: Recorder
+) -> None:
+    headers = await auth_headers(Role.NETWORK_ADMIN)
+    s = app.state.services
+    with SnmpSimulator(huawei_switch_mib(0, port2=UP)) as sim:
+        cred = await client.post(
+            "/api/v1/credentials",
+            json={"name": "snmp", "kind": "snmp_v2c", "community": sim.community},
+            headers=headers,
+        )
+        dev = await _device(
+            app, snmp_port=sim.port, snmp_credential_id=uuid.UUID(cred.json()["id"])
+        )
+        await s.monitoring.poll(None, await _row(app, dev), "interfaces")
+        for column in (oids.IF_TABLE_COLUMNS["oper"], oids.IF_TABLE_COLUMNS["admin"]):
+            mib = huawei_switch_mib(0, port2=UP)
+            sim.load({k: v for k, v in mib.items() if not k.startswith(column + ".")})
+            samples = await s.monitoring.poll(None, await _row(app, dev), "interfaces")
+            assert not [x for x in samples if x.metric == "if_oper"]
+            assert await _open_types(client, headers) == []
+
+
+async def test_cli_polls_keep_the_stored_ports_current(app: Any) -> None:
+    lab = FakeLab()
+    lab.add("127.0.0.1")
+    install(app, lab)
+    s = app.state.services
+    cred = await s.credentials.create(
+        CredentialCreate(name="cli", kind="cli", username="u", password=SecretStr("p"))
+    )
+    dev = await _device(app, credential_id=cred.id)
+    async with UnitOfWork(s.db) as uow:
+        uow.session.add(Interface(device_id=dev, name=PORT, admin_up=True, oper_up=True))
+        await uow.commit()
+    await s.monitoring.poll(None, await _row(app, dev), "interfaces")
+    async with UnitOfWork(s.db) as uow:
+        row = (await uow.session.scalars(select(Interface).where(Interface.name == PORT))).one()
+        assert row.oper_up is False
+    # A session that fails while the port accepts connections is not an outage ...
+    lab.down.add("127.0.0.1")
+    for port_open, status in ((True, "ONLINE"), (False, "UNREACHABLE")):
+        s.connector._probe = lambda *_, answer=port_open: answer
+        with pytest.raises(DeviceUnreachable):
+            await s.monitoring.poll(None, await _row(app, dev), "interfaces")
+        assert (await _row(app, dev)).status.value == status  # ... a closed port is
+
+
+async def test_users_see_alerts_and_events_of_their_groups_only(
+    client: AsyncClient, app: Any, auth_headers: Any, recorder: Recorder
+) -> None:
+    s = app.state.services
+    async with UnitOfWork(s.db) as uow:
+        mine, other = DeviceGroup(name="mine"), DeviceGroup(name="other")
+        uow.session.add_all([mine, other])
+        await uow.commit()
+    near = await _device(app, group_id=mine.id)
+    far = await _device(app, group_id=other.id, hostname="SW-02", mgmt_ip="127.0.0.2")
+    alerts = {
+        d: str((await s.alerts.open("device_offline", await _row(app, d), "x")).id)
+        for d in (near, far)
+    }
+    await s.alerts.drain()
+    limited = Principal(uuid.uuid4(), "limited", Role.OPERATOR, frozenset({mine.id}))
+    page = await s.alerts.search(ListQuery(50, 0, "-last_seen", {}), limited)
+    assert [a.device_id for a in page.items] == [near]
+    assert await s.alerts.deliveries(uuid.UUID(alerts[near]), limited)
+    for call in (s.alerts.acknowledge, s.alerts.resolve):
+        with pytest.raises(NotFound):
+            await call(limited, uuid.UUID(alerts[far]))
+    scope = GroupScope(s, limited)
+    for shape in (lambda d: {"device_id": d}, lambda d: {"payload": {"device_id": d}}):
+        assert await scope.allows(shape(str(near)))
+        assert not await scope.allows(shape(str(far)))
+        assert not await scope.allows(shape(str(uuid.uuid4())))
+    assert await scope.allows({"type": "alert", "device_id": None})
+    everyone = GroupScope(s, Principal(uuid.uuid4(), "all", Role.OPERATOR))
+    assert await everyone.allows({"device_id": str(far)})

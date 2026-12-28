@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from redis.asyncio import Redis
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.core.database import Database
 from app.core.events import ALERTS_CHANNEL, EventBus
@@ -27,6 +27,7 @@ from app.services.notifications import Channel
 log = get_logger(__name__)
 _STATE = "alert:state:{}"
 OPEN = ("FIRING", "ACKNOWLEDGED")
+_IDLE = json.dumps({"firing": False, "pending_since": None})
 PORT_METRIC = "if_oper"
 _FLAP = "alert:flap:{}"
 
@@ -98,7 +99,10 @@ class AlertService:
     async def _forget_rule(self, rule: AlertRule) -> None:
         """A disabled rule is no longer evaluated, so nothing else would close its alerts."""
         async for key in self._redis.scan_iter(_STATE.format(f"{rule.id}:*")):
-            await self._redis.delete(key)
+            state = json.loads(await self._redis.get(key) or "{}")
+            # Kept, not deleted: a port that had a link must still count as used afterwards.
+            if not state.get("unused"):
+                await self._redis.set(key, _IDLE)
         async with UnitOfWork(self._db) as uow:
             keys = await uow.session.scalars(
                 select(Alert.dedupe_key).where(Alert.rule_id == rule.id, Alert.state.in_(OPEN))
@@ -277,6 +281,11 @@ class AlertService:
         now = datetime.now(UTC)
         dedupe = f"{alert_type}:{device.id if device else '-'}:{key_suffix or interface or '-'}"
         async with UnitOfWork(self._db) as uow:
+            # A trap poll (API) and a scheduled poll (worker) may report the same outage at once.
+            if uow.session.get_bind().dialect.name == "postgresql":
+                await uow.session.execute(
+                    select(func.pg_advisory_xact_lock(func.hashtextextended(dedupe, 0)))
+                )
             existing = await uow.session.scalar(
                 select(Alert).where(
                     Alert.dedupe_key == dedupe, Alert.state.in_(["FIRING", "ACKNOWLEDGED"])
@@ -343,18 +352,24 @@ class AlertService:
             for alert in alerts:
                 alert.state, alert.resolved_at = "RESOLVED", now
             if notify:
-                told = await uow.session.scalars(
-                    select(AlertDelivery.channel)
+                # Locked: an attempt that is under way finishes first, so its outcome is known.
+                firing = await uow.session.scalars(
+                    select(AlertDelivery)
                     .where(
                         AlertDelivery.alert_id.in_([a.id for a in alerts]),
                         AlertDelivery.event == "firing",
-                        AlertDelivery.status != "DEAD",
                     )
-                    .distinct()
+                    .with_for_update()
                 )
+                told = set()
+                for sent in firing.all():
+                    if sent.status == "SENT":
+                        told.add(sent.channel)
+                    elif sent.status != "DEAD":  # a late "is down" would be the last word
+                        sent.status, sent.last_error = "DEAD", "resolved before it was delivered"
                 deliveries = [
                     AlertDelivery(alert_id=alerts[0].id, channel=c, event="resolved")
-                    for c in told.all()
+                    for c in sorted(told)
                 ]
                 uow.session.add_all(deliveries)
             await uow.commit()
@@ -364,11 +379,21 @@ class AlertService:
         for delivery in deliveries:
             await self.deliverer.dispatch(delivery.id)
 
+    @staticmethod
+    async def _visible(uow: UnitOfWork, principal: Principal, alert_id: uuid.UUID) -> Alert:
+        """Alerts about devices outside the user's groups do not exist for that user."""
+        alert = await uow.session.get(Alert, alert_id)
+        if alert is not None and alert.device_id is not None and principal.group_scope:
+            device = await uow.session.get(Device, alert.device_id)
+            if device is None or not principal.in_scope(device.group_id):
+                alert = None
+        if alert is None:
+            raise NotFound("Alert not found")
+        return alert
+
     async def acknowledge(self, principal: Principal, alert_id: uuid.UUID) -> Alert:
         async with UnitOfWork(self._db) as uow:
-            alert = await uow.session.get(Alert, alert_id)
-            if alert is None:
-                raise NotFound("Alert not found")
+            alert = await self._visible(uow, principal, alert_id)
             if alert.state != "FIRING":
                 raise Conflict(f"alert is {alert.state}")
             alert.state, alert.acknowledged_by, alert.acknowledged_at = (
@@ -381,9 +406,7 @@ class AlertService:
 
     async def resolve(self, principal: Principal, alert_id: uuid.UUID) -> Alert:
         async with UnitOfWork(self._db) as uow:
-            alert = await uow.session.get(Alert, alert_id)
-            if alert is None:
-                raise NotFound("Alert not found")
+            alert = await self._visible(uow, principal, alert_id)
         await self.resolve_key(alert.dedupe_key)
         async with UnitOfWork(self._db) as uow:
             refreshed = await uow.session.get(Alert, alert_id)
@@ -391,12 +414,18 @@ class AlertService:
                 raise RuntimeError("invariant violated: refreshed missing")
             return refreshed
 
-    async def search(self, query: ListQuery) -> Page[Alert]:
+    async def search(self, query: ListQuery, principal: Principal) -> Page[Alert]:
         async with UnitOfWork(self._db) as uow:
-            return await uow.repo(AlertRepository).list(query)
+            repo = uow.repo(AlertRepository)
+            stmt = repo.base_query()
+            if principal.group_scope:
+                mine = select(Device.id).where(Device.group_id.in_(principal.group_scope))
+                stmt = stmt.where(or_(Alert.device_id.is_(None), Alert.device_id.in_(mine)))
+            return await repo.list(query, stmt)
 
-    async def deliveries(self, alert_id: uuid.UUID) -> list[AlertDelivery]:
+    async def deliveries(self, alert_id: uuid.UUID, principal: Principal) -> list[AlertDelivery]:
         async with UnitOfWork(self._db) as uow:
+            await self._visible(uow, principal, alert_id)
             return list(
                 (
                     await uow.session.scalars(

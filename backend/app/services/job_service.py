@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import ValidationError
 from redis.asyncio import Redis
-from sqlalchemy import delete, or_, select
+from sqlalchemy import and_, delete, exists, or_, select
 
 from app.core.database import Database
 from app.core.exceptions import Conflict, Forbidden, NotFound, ValidationFailed
@@ -19,6 +19,7 @@ from app.core.rbac import Role
 from app.domain.identity import Principal, RequestContext
 from app.domain.jobs import JobQueue, JobStatus
 from app.models.job import Job, JobDeviceResult
+from app.models.user import User
 from app.repositories.base import ListQuery, Page, Repository
 from app.repositories.uow import UnitOfWork
 from app.services.audit_service import AuditService
@@ -77,6 +78,13 @@ async def celery_dispatcher(job: Job) -> str | None:
         "app.workers.tasks.jobs.run_job", args=[str(job.id)], queue=job.queue
     )
     return str(result.id)
+
+
+# Polls the scheduler submits all the time. The same job types started by a person are not routine.
+_ROUTINE = and_(
+    Job.queue == JobQueue.POLLING.value,
+    exists().where(User.id == Job.created_by, User.is_service_account.is_(True)),
+)
 
 
 class JobService:
@@ -220,7 +228,7 @@ class JobService:
         """Delete finished jobs: routine polls after a day, everything else after ``keep_days``."""
         now = now or datetime.now(UTC)
         old = Job.completed_at.is_not(None) & or_(
-            (Job.queue == JobQueue.POLLING.value) & (Job.completed_at < now - timedelta(days=1)),
+            _ROUTINE & (Job.completed_at < now - timedelta(days=1)),
             Job.completed_at < now - timedelta(days=keep_days),
         )
         async with UnitOfWork(self._db) as uow:
@@ -239,7 +247,7 @@ class JobService:
             repo = uow.repo(JobRepository)
             stmt = repo.base_query()
             if not routine:
-                stmt = stmt.where(Job.queue != JobQueue.POLLING.value)
+                stmt = stmt.where(~_ROUTINE)
             if not (principal.at_least(Role.NETWORK_ADMIN) or principal.role is Role.AUDITOR):
                 stmt = stmt.where(Job.created_by == principal.user_id)
             return await repo.list(query, stmt)

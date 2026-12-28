@@ -155,7 +155,7 @@ export default function DevicesPage() {
                           <Server className="h-4 w-4" />
                         </span>
                         <span>
-                          <span className="block font-medium text-slate-900 group-hover:text-blue-600">{d.hostname}</span>
+                          <span className="block whitespace-nowrap font-medium text-slate-900 group-hover:text-blue-600">{d.hostname}</span>
                           {d.description && <span className="block max-w-56 truncate text-xs text-slate-500">{d.description}</span>}
                         </span>
                       </Link>

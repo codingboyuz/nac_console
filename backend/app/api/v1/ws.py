@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import uuid
 from collections.abc import Callable
 from typing import Annotated, Any
@@ -19,10 +20,13 @@ from app.core.events import ALERTS_CHANNEL, DOMAIN_CHANNEL, JOB_CHANNEL, MONITOR
 from app.core.exceptions import AppError, NotFound
 from app.core.rbac import Permission
 from app.domain.identity import Principal
+from app.models.device import Device
+from app.repositories.uow import UnitOfWork
 from app.services.container import ServiceContainer
 
 router = APIRouter(prefix="/ws", tags=["ws"])
 AUTH_TIMEOUT = 5.0
+GROUP_CACHE_SECONDS = 30.0
 Select = Callable[[dict[str, Any]], dict[str, Any] | None]
 
 # Domain events shown live, with the permission they need and the fields that leave the server.
@@ -33,6 +37,28 @@ _LIVE_EVENTS: dict[str, tuple[Permission, tuple[str, ...]]] = {
     "config_changed": (Permission.DEVICES_READ, ("device_id",)),
     "endpoint_authorized": (Permission.NAC_READ, ("endpoint_id",)),
 }
+
+
+class GroupScope:
+    """Drops events about devices outside the user's groups, as the REST endpoints do."""
+
+    def __init__(self, services: ServiceContainer, principal: Principal) -> None:
+        self._db = services.db
+        self._principal = principal
+        self._known: dict[str, tuple[float, bool]] = {}
+
+    async def allows(self, data: dict[str, Any]) -> bool:
+        device_id = data.get("device_id") or (data.get("payload") or {}).get("device_id")
+        if not self._principal.group_scope or not device_id:
+            return True
+        now = time.monotonic()
+        checked, allowed = self._known.get(device_id, (0.0, False))
+        if not checked or now - checked > GROUP_CACHE_SECONDS:
+            async with UnitOfWork(self._db) as uow:
+                device = await uow.session.get(Device, uuid.UUID(device_id))
+            allowed = device is not None and self._principal.in_scope(device.group_id)
+            self._known[device_id] = (now, allowed)
+        return allowed
 
 
 async def _authenticate(ws: WebSocket, ticket: str | None) -> Principal | None:
@@ -51,12 +77,16 @@ async def _authenticate(ws: WebSocket, ticket: str | None) -> Principal | None:
 
 
 async def _pump(
-    ws: WebSocket, *channels: str, stop_on_final: bool = False, select: Select | None = None
+    ws: WebSocket,
+    *channels: str,
+    stop_on_final: bool = False,
+    select: Select | None = None,
+    scope: GroupScope | None = None,
 ) -> None:
     """Forward events until the client leaves. Reading alongside is what notices a client that
     left while nothing is happening; otherwise its Redis subscription would stay open."""
     forward = asyncio.ensure_future(
-        _forward(ws, *channels, stop_on_final=stop_on_final, select=select)
+        _forward(ws, *channels, stop_on_final=stop_on_final, select=select, scope=scope)
     )
     gone = asyncio.ensure_future(_until_closed(ws))
     try:
@@ -75,7 +105,11 @@ async def _until_closed(ws: WebSocket) -> None:
 
 
 async def _forward(
-    ws: WebSocket, *channels: str, stop_on_final: bool, select: Select | None
+    ws: WebSocket,
+    *channels: str,
+    stop_on_final: bool,
+    select: Select | None,
+    scope: GroupScope | None,
 ) -> None:
     services: ServiceContainer = ws.app.state.services
     async with services.events.listen(*channels) as pubsub:
@@ -84,6 +118,8 @@ async def _forward(
             if message is None:
                 continue
             data: dict[str, Any] | None = json.loads(message["data"])
+            if scope is not None and data is not None and not await scope.allows(data):
+                continue
             if select is not None and data is not None:
                 data = select(data)
             if data is None:
@@ -92,6 +128,10 @@ async def _forward(
             if stop_on_final and data.get("type") == "status" and data.get("progress") == 100:
                 await ws.close()
                 return
+
+
+def _scope(ws: WebSocket, principal: Principal) -> GroupScope:
+    return GroupScope(ws.app.state.services, principal)
 
 
 async def _guard(ws: WebSocket, principal: Principal, permission: Permission) -> bool:
@@ -137,7 +177,7 @@ async def monitoring_events(ws: WebSocket, ticket: Annotated[str | None, Query()
     if principal is None or not await _guard(ws, principal, Permission.MONITORING_READ):
         return
     try:
-        await _pump(ws, MONITORING_CHANNEL)
+        await _pump(ws, MONITORING_CHANNEL, scope=_scope(ws, principal))
     except WebSocketDisconnect:
         return
 
@@ -148,7 +188,7 @@ async def alert_events(ws: WebSocket, ticket: Annotated[str | None, Query()] = N
     if principal is None or not await _guard(ws, principal, Permission.ALERTS_READ):
         return
     try:
-        await _pump(ws, ALERTS_CHANNEL)
+        await _pump(ws, ALERTS_CHANNEL, scope=_scope(ws, principal))
     except WebSocketDisconnect:
         return
 
@@ -179,6 +219,12 @@ async def live_events(ws: WebSocket, ticket: Annotated[str | None, Query()] = No
     if principal is None:
         return
     try:
-        await _pump(ws, DOMAIN_CHANNEL, ALERTS_CHANNEL, select=live_filter(principal))
+        await _pump(
+            ws,
+            DOMAIN_CHANNEL,
+            ALERTS_CHANNEL,
+            select=live_filter(principal),
+            scope=_scope(ws, principal),
+        )
     except WebSocketDisconnect:
         return
