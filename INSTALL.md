@@ -1,6 +1,7 @@
 # NAC Console: o'rnatish va switch'larni ulash
 
 Noldan ishlaydigan tizimgacha to'liq tartib: server, FreeRADIUS, panel, switch buyruqlari, tekshirish.
+Panel bo'limlari rasmlar bilan: **[docs/QOLLANMA.md](docs/QOLLANMA.md)**. Dastur haqida: [ABOUT.md](ABOUT.md).
 
 | Bosqich | Qayerda | Natija |
 |---|---|---|
@@ -13,7 +14,7 @@ Noldan ishlaydigan tizimgacha to'liq tartib: server, FreeRADIUS, panel, switch b
 | [7. 802.1X / MAB ni yoqish](#7-8021x--mab-ni-portlarda-yoqish) | brauzer yoki switch | portlar himoyalangan |
 | [8. Foydalanuvchi va qurilmalar](#8-foydalanuvchilar-va-qurilmalar) | server, brauzer | kim qaysi VLAN'ga tushadi |
 | [9. Tekshirish](#9-tekshirish) | | hammasi isbotlangan |
-| [10. Aloqa uzilishi](#10-aloqa-uzilsa-dastur-qachon-sezadi) | | vaqtlar |
+| [10. Aloqa uzilishi va xabarlar](#10-aloqa-uzilsa-dastur-qachon-sezadi) | switch, server | tez xabar, email va Telegram |
 | [11. Muammolar](#11-muammolar-va-yechimlar) | | |
 | [12. Yangilash, zaxira, o'chirish](#12-yangilash-zaxira-ochirish) | | |
 
@@ -39,7 +40,9 @@ Misollarda quyidagi manzillar ishlatilgan. **O'zingiznikiga almashtiring:**
                              └──── VLAN 10 / 20 / 999 yoki rad etish ◄──────┘
 
  NAC Console ──SSH 22──────► Switch   buyruqlar, sozlash, zaxira
- NAC Console ──SNMP 161────► Switch   holat va monitoring (har 30 soniya)
+ NAC Console ──ping, SSH───► Switch   ishlab turibdimi (har soniyada)
+ NAC Console ──SNMP 161────► Switch   CPU har 30 soniyada, portlar har 60 soniyada
+ Switch ──────trap 162─────► NAC Console   port uzildi yoki ulandi (darhol)
  NAC Console ──CoA 3799────► Switch   sessiyani uzish, qayta tekshirish
 ```
 
@@ -75,11 +78,13 @@ Standart siyosat (panelda o'zgartiriladi), yuqoridan pastga:
 |---|---|---|
 | brauzer → server | TCP 80 | panel |
 | switch → server | UDP 1812, 1813 | RADIUS |
+| switch → server | UDP 162 | SNMP trap: port o'zgarishi haqida darhol xabar |
+| server → switch | ICMP | switch ishlayotganini tekshirish |
 | server → switch | TCP 22 | SSH |
 | server → switch | UDP 161 | SNMP |
 | server → switch | UDP 3799 | CoA |
 
-> Docker ochgan portlar `ufw` qoidalarini chetlab o'tadi. 80, 1812 va 1813 portlarini
+> Docker ochgan portlar `ufw` qoidalarini chetlab o'tadi. 80, 162, 1812 va 1813 portlarini
 > begona tarmoqlardan tashqi firewall yoki router'da yoping.
 
 ---
@@ -255,6 +260,16 @@ Switch'da `line vty 5 15` ham bo'lsa, xuddi shu sozlamani unga ham bering.
 
 SNMPv3 foydalanuvchisi `show running-config` da ko'rinmaydi, `show snmp user` bilan tekshiring.
 
+Port o'zgarishi haqida darhol xabar (trap). Busiz ham ishlaydi, lekin o'zgarish 60 soniyagacha kechikadi:
+
+```text
+ snmp-server enable traps snmp linkdown linkup coldstart warmstart
+ snmp-server trap-source Vlan1
+ snmp-server host <SERVER_IP> version 3 priv nacmon
+```
+
+`trap-source` paneldagi boshqaruv IP'si turgan interfeys bo'lsin: panel switch'ni shu manzildan taniydi.
+
 **4-qadam. Avtomatik qaytarish (rollback) uchun arxiv**
 
 Panel xavfli o'zgarishni taymer bilan yuboradi: aloqa uzilsa, switch o'zi eski holatga qaytadi. Buning uchun arxiv kerak.
@@ -317,10 +332,15 @@ system-view
  snmp-agent usm-user v3 nacmon group nac-group
  snmp-agent usm-user v3 nacmon authentication-mode sha <AUTH_KALIT>
  snmp-agent usm-user v3 nacmon privacy-mode aes128 <PRIV_KALIT>
+ snmp-agent target-host trap address udp-domain <SERVER_IP> params securityname nacmon v3 privacy
+ snmp-agent trap source Vlanif1
+ snmp-agent trap enable
  quit
 save
 ```
 
+- Oxirgi uchta `snmp-agent` qatori port o'zgarishi haqida darhol xabar beradi. Ular haqiqiy Huawei'da sinalmagan,
+  rad etilsa o'tkazib yuboring: o'zgarish 60 soniyagacha kechikadi.
 - V200R020 va yangisida SSH uchun yana: `ssh server-source -i Vlanif1`.
 - 802.1X yangi (unified) rejimda ishlaydi. Tekshirish: `display authentication mode`.
   Kerak bo'lsa `authentication unified-mode`, lekin bu **switch'ni qayta yuklaydi**.
@@ -700,17 +720,54 @@ FreeRADIUS jurnali: `sudo docker compose logs -f freeradius`.
 
 ## 10. Aloqa uzilsa dastur qachon sezadi
 
-| Hodisa | Seziladigan vaqt |
-|---|---|
-| Switch o'chdi yoki tarmoq uzildi | odatda **1 daqiqagacha** |
-| Switch qaytdi | SSH ochilgandan keyin **30-45 soniyagacha** |
-| Paneldagi holat yangilanishi | yana 15 soniyagacha |
+| Hodisa | Seziladigan vaqt | Qanday |
+|---|---|---|
+| Switch o'chdi yoki tarmoq uzildi | taxminan **5 soniya** | har soniyada ping, 3 marta javobsiz |
+| Switch qaytdi | SSH ochilgandan keyin **1 soniyacha** | SSH porti tekshiriladi |
+| Port uzildi yoki ulandi | **1 soniyadan kam** (trap sozlangan bo'lsa) | switch o'zi xabar beradi |
+| Xuddi shu, trapsiz | 60 soniyagacha | navbatdagi SNMP so'rovi |
 
-- Panel har 30 soniyada SNMP so'raydi. Javob bo'lmasa, SSH portini ham tekshiradi. **Ikkalasi ham** jim bo'lsa,
-  holat `UNREACHABLE` bo'ladi va **kritik ogohlantirish** ochiladi.
-- Faqat SNMP buzilsa, switch "o'chgan" deb hisoblanmaydi: bitta yo'qolgan paket yolg'on signal bermaydi.
-- Switch qaytganda holat va ogohlantirish o'zi tiklanadi.
-- **SNMP credential biriktirilmagan** qurilma SSH orqali so'raladi: u ham seziladi, lekin switch logi ko'proq to'ladi.
+Vaqtlar Cisco IOSvL2 15.2 da o'lchangan. Panel sahifani yangilamasdan o'zgaradi (WebSocket).
+
+- Ping'ga javob bermaydigan switch SSH porti orqali tekshiriladi. SSH jurnalini to'ldirmaslik uchun bu
+  15 soniyada bir marta bo'ladi, shuning uchun uzilish 20 soniyagacha seziladi. Ping'ga ruxsat bering.
+- SSH band yoki login xato bo'lsa, switch "o'chgan" deb hisoblanmaydi.
+- Hech qachon ulanmagan port va administrator o'chirgan port ogohlantirish bermaydi.
+- Muammo tugagach ogohlantirish o'zi yopiladi va "RESOLVED" xabari ketadi.
+
+Sozlash (`backend/.env`, keyin `backend` papkasida `sudo docker compose up -d`):
+
+| Kalit | Standart | Vazifasi |
+|---|---|---|
+| `DEVICE_WATCH_INTERVAL_SECONDS` | 1 | tekshiruv oralig'i |
+| `DEVICE_WATCH_FAILURES` | 3 | necha marta javobsiz qolsa, uzilgan hisoblanadi |
+| `TRAP_PORT` | 162 | trap qabul qilinadigan UDP port |
+| `TIMEZONE` | server mintaqasi | siyosatlardagi ish vaqti shu bo'yicha hisoblanadi |
+| `JOB_RETENTION_DAYS` | 90 | vazifalar tarixi necha kun saqlanadi |
+
+### 10.1 Xabarlarni email, Telegram yoki webhook'ga yuborish
+
+1. `backend/.env` ga keraklisini yozing va `sudo docker compose up -d` ni bajaring:
+
+```bash
+TELEGRAM_BOT_TOKEN=<BOT_TOKEN>
+SMTP_HOST=<SMTP_SERVER>
+SMTP_USERNAME=<LOGIN>
+SMTP_PASSWORD=<PAROL>
+SMTP_FROM=nac@example.com
+```
+
+2. Kimga yuborishni ko'rsating. Buyruq serverda bajariladi, panel admin paroli so'raladi. Keraksiz kanalni olib tashlang:
+
+```bash
+read -rsp "Admin paroli: " P; echo
+TOKEN=$(P="$P" python3 -c 'import json,os;print(json.dumps({"username":"admin","password":os.environ["P"]}))' \
+  | curl -s -H 'Content-Type: application/json' -d @- http://127.0.0.1:8000/api/v1/auth/login \
+  | python3 -c 'import json,sys;print(json.load(sys.stdin)["access_token"])')
+curl -s -X PUT http://127.0.0.1:8000/api/v1/settings/alert_channels \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"telegram":{"chat_id":"<CHAT_ID>"},"email":{"to":["admin@example.com"]}}'
+```
 
 Server yoki FreeRADIUS o'chsa, `authentication event server dead` qoidasi bilan yangi ulanishlar VLAN 999 ga tushadi.
 Ulangan qurilmalar keyingi qayta tekshiruvgacha ishlayveradi.
@@ -725,6 +782,7 @@ Ulangan qurilmalar keyingi qayta tekshiruvgacha ishlayveradi.
 | `IncompatiblePeer` | switch juda eski SSH algoritmlarini ishlatadi | loyihada `paramiko 4` bor, IOS 15.2 ishlaydi. Baribir chiqsa, switch'da RSA 2048 kalit yarating yoki yangilang |
 | `AUTH_FAILED` | login, parol yoki enable xato | switch'ga qo'lda SSH qiling, credential'ni to'g'rilang |
 | `host_key_mismatch` | switch almashgan yoki kaliti qayta yaratilgan | sababini bilsangiz, qurilma sahifasida yangi kalitni tasdiqlang |
+| Port o'zgarishi kech ko'rinadi | trap kelmayapti | switch'da `show snmp host`, `trap-source` boshqaruv IP'sida ekanini, serverda UDP 162 ochiqligini tekshiring |
 | ONLINE, lekin grafik yo'q | SNMP kaliti yoki ACL xato | `show snmp user`, ACL'da server IP'si borligini tekshiring |
 | RADIUS javob bermaydi | kalit farqli yoki switch tarmog'i ro'yxatda yo'q | kalitni solishtiring; `sudo ./deploy/install.sh --subnets ...` |
 | `test aaa ...` javobsiz (Cisco) | bu buyruq `Message-Authenticator` yubormaydi, FreeRADIUS uni talab qiladi (Blast-RADIUS himoyasi) | kutilgan holat, haqiqiy 802.1X bilan sinang |

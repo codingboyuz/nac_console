@@ -9,6 +9,11 @@ complete OpenAPI 3.1 contract and WebSockets. The web console lives in [`fronten
 **For authorized network administration only.** The platform acts only on explicitly
 registered devices and explicitly allowed subnets.
 
+User documentation (Uzbek): **[ABOUT.md](ABOUT.md)** (what it does), **[INSTALL.md](INSTALL.md)** (server and
+switches), **[docs/QOLLANMA.md](docs/QOLLANMA.md)** (every section of the console, with pictures).
+
+![Dashboard](docs/rasmlar/02-panel.png)
+
 ## Highlights
 
 - Multi-vendor platforms (ADR 0002): Huawei VRP V5 / V8, Cisco IOS / IOS-XE, NX-OS and Small
