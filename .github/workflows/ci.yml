@@ -81,13 +81,12 @@ jobs:
 
   image:
     runs-on: ubuntu-24.04
-    needs: quality
     steps:
       - uses: actions/checkout@v4
       - name: Docker build
         run: docker build -t huawei-nac-backend:ci .
       - name: Trivy image scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: huawei-nac-backend:ci
           severity: CRITICAL,HIGH
