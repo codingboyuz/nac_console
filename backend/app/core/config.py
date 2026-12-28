@@ -6,6 +6,7 @@ import ipaddress
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Self
+from zoneinfo import ZoneInfo
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -71,10 +72,12 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
     trusted_hosts: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["*"])
     max_request_body_bytes: int = 1_048_576
-    rate_limit_default: str = "120/minute"
+    # Per source address; one console page alone sends up to a dozen requests.
+    rate_limit_default: str = "600/minute"
     rate_limit_auth: str = "10/minute"
     rate_limit_execute: str = "20/minute"
-    rate_limit_internal: str = "600/minute"
+    # All RADIUS traffic comes from one FreeRADIUS address, so this caps the whole network's logins.
+    rate_limit_internal: str = "6000/minute"
 
     # --- internal endpoints (RADIUS callbacks, metrics) ---------------------------------
     internal_api_token: SecretStr = SecretStr(_DEV_PLACEHOLDER)
@@ -105,6 +108,7 @@ class Settings(BaseSettings):
     discovery_rate_per_second: int = 20
 
     # --- NAC -----------------------------------------------------------------------------
+    timezone: str = "UTC"  # local time of the "time_window" policy condition
     nac_fail_mode: str = "closed"
     nac_quarantine_vlan: int = 999
     nac_guest_vlan: int = 20
@@ -123,6 +127,7 @@ class Settings(BaseSettings):
 
     # --- monitoring --------------------------------------------------------------------
     metric_retention_days: int = 90
+    job_retention_days: int = Field(default=90, ge=1)
     # Reachability watch in the API process: a device is down after this many silent rounds.
     device_watch_enabled: bool = False
     device_watch_interval_seconds: float = Field(default=1.0, ge=0.5, le=60)
@@ -155,6 +160,19 @@ class Settings(BaseSettings):
         if value not in {"closed", "open"}:
             raise ValueError("nac_fail_mode must be 'closed' or 'open'")
         return value
+
+    @field_validator("timezone")
+    @classmethod
+    def _timezone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (KeyError, ValueError, OSError) as exc:
+            raise ValueError(f"unknown time zone {value!r}, expected e.g. Asia/Tashkent") from exc
+        return value
+
+    @property
+    def local_zone(self) -> ZoneInfo:
+        return ZoneInfo(self.timezone)
 
     @property
     def is_production_like(self) -> bool:

@@ -33,10 +33,13 @@ class AlertEventHandler:
         p = event.payload
         device = await self._device(p["device_id"]) if p.get("device_id") else None
         if event.name == "device_offline" and device is not None:
+            problem = (
+                "rejects the saved login" if p.get("status") == "AUTH_FAILED" else "is unreachable"
+            )
             await self._alerts.open(
                 "device_offline",
                 device,
-                f"{device.vendor} {device.hostname} is unreachable",
+                f"{device.vendor} {device.hostname} {problem}",
                 severity="critical",
             )
         elif event.name == "device_online" and device is not None:

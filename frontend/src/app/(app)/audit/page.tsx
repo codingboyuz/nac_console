@@ -3,7 +3,7 @@
 import { ScrollText } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { Badge, Button, Card, Empty, ErrorBox, Input, Loading, PageHeader, Pagination, Select, StatusBadge, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorBox, Input, Loading, PageHeader, Pagination, Select, StatusBadge, Table, Td, Th, ROLE_TEXT } from "@/components/ui";
 import { useDeviceNames } from "@/hooks/use-devices";
 import { api } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
@@ -27,7 +27,7 @@ export default function AuditPage() {
     <>
       <PageHeader title="Audit jurnali" subtitle="O'zgartirib bo'lmaydigan (append-only) harakatlar jurnali" />
       <Card bodyClassName="p-0">
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-2.5">
+        <div className="flex flex-wrap gap-2 max-sm:[&>*]:w-full max-sm:[&>*]:max-w-none border-b border-slate-200 bg-slate-50/60 px-3 py-2.5">
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault();
@@ -72,7 +72,7 @@ export default function AuditPage() {
                     <Td className="whitespace-nowrap text-xs">{fmtDate(a.timestamp)}</Td>
                     <Td className="text-xs">
                       {a.username ?? "—"}
-                      {a.role && <div className="text-slate-500">{a.role}</div>}
+                      {a.role && <div className="text-slate-500">{ROLE_TEXT[a.role] ?? a.role}</div>}
                     </Td>
                     <Td className="font-mono text-xs">{a.operation}</Td>
                     <Td>{a.success ? <Badge tone="green">ok</Badge> : <Badge tone="red">rad</Badge>}</Td>

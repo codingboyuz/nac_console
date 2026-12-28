@@ -159,6 +159,8 @@ P
   env_default DEVICE_MAX_SESSIONS 2
   env_default DISCOVERY_MAX_PREFIX 22
   env_default NAC_FAIL_MODE closed
+  # Siyosatlardagi "time_window" soatlari shu mintaqa bo'yicha hisoblanadi.
+  env_default TIMEZONE "$(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || echo UTC)"
   env_default RADIUS_REFERENCE_SERVER_ENABLED false
   env_default DEVICE_WATCH_ENABLED true
   env_default SNMP_TRAP_PORT 1162

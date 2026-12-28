@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   forwardRef,
   useEffect,
+  useRef,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
@@ -18,10 +19,10 @@ import { navFor } from "@/lib/nav";
 /* ---------- Button ---------- */
 type Variant = "primary" | "secondary" | "danger" | "ghost" | "warning";
 const variants: Record<Variant, string> = {
-  primary: "bg-blue-600 text-white shadow-sm hover:bg-blue-700 focus-visible:outline-blue-600",
-  secondary: "bg-white text-slate-700 shadow-sm ring-1 ring-inset ring-slate-300 hover:bg-slate-50",
-  danger: "bg-red-600 text-white shadow-sm hover:bg-red-700 focus-visible:outline-red-600",
-  warning: "bg-amber-500 text-white shadow-sm hover:bg-amber-600 focus-visible:outline-amber-500",
+  primary: "bg-blue-600 text-white hover:bg-blue-700",
+  secondary: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50",
+  danger: "bg-red-600 text-white hover:bg-red-700",
+  warning: "bg-amber-600 text-white hover:bg-amber-700",
   ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
 };
 
@@ -33,7 +34,7 @@ export const Button = forwardRef<
     <button
       ref={ref}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
         size === "sm" ? "h-7 px-2.5 text-xs" : "h-9 px-3.5 text-sm",
         variants[variant],
         className,
@@ -49,7 +50,7 @@ export const Button = forwardRef<
 
 /* ---------- Form controls ---------- */
 const control =
-  "w-full rounded-md border-0 bg-white px-3 text-sm text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
+  "w-full rounded-md border-0 bg-white px-3 text-sm text-slate-900 ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...rest },
@@ -117,14 +118,14 @@ export function Card({
   bodyClassName?: string;
 }) {
   return (
-    <section className={cn("min-w-0 rounded-lg border border-slate-200 bg-white shadow-xs", className)}>
+    <section className={cn("min-w-0 rounded-lg border border-slate-200 bg-white", className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-200 px-4 py-3">
           <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold text-slate-900">{title}</h2>
+            <h2 className="text-[15px] font-semibold text-slate-900">{title}</h2>
             {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
           </div>
-          <div className="flex shrink-0 items-center gap-2">{actions}</div>
+          <div className="flex flex-wrap items-center gap-2">{actions}</div>
         </header>
       )}
       <div className={cn("p-4", bodyClassName)}>{children}</div>
@@ -134,8 +135,8 @@ export function Card({
 
 export function CardLink({ href, children = "Barchasi" }: { href: string; children?: ReactNode }) {
   return (
-    <Link href={href} className="text-xs font-medium text-blue-600 hover:text-blue-700">
-      {children} →
+    <Link href={href} className="text-sm font-medium text-blue-600 underline-offset-4 hover:underline">
+      {children}
     </Link>
   );
 }
@@ -159,24 +160,20 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-3.5">
-        {glyph && (
-          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-blue-600 shadow-xs [&>svg]:h-5 [&>svg]:w-5">
-            {glyph}
-          </div>
-        )}
+        {glyph && <div className="hidden shrink-0 text-blue-600 sm:block [&>svg]:h-6 [&>svg]:w-6">{glyph}</div>}
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold tracking-tight text-slate-900">{title}</h1>
-          {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+          <h1 className="wide text-xl font-semibold text-slate-900 sm:text-2xl">{title}</h1>
+          {subtitle && <p className="mt-0.5 max-w-prose text-sm text-slate-500">{subtitle}</p>}
         </div>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div>}
     </div>
   );
 }
 
 /** Filter / action row at the top of a list card. */
 export function Toolbar({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-2.5", className)}>{children}</div>;
+  return <div className={cn("flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2.5 max-sm:[&>*]:w-full max-sm:[&>*]:max-w-none", className)}>{children}</div>;
 }
 
 export const SearchInput = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function SearchInput(
@@ -199,18 +196,18 @@ export function StatStrip({
 }) {
   const tones = { default: "text-slate-900", good: "text-emerald-600", bad: "text-red-600", warn: "text-amber-600", muted: "text-slate-400" };
   return (
-    <div className="mb-5 grid grid-cols-2 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xs sm:grid-cols-3 lg:flex lg:divide-x lg:divide-slate-200">
+    <div className="mb-5 flex snap-x overflow-x-auto rounded-lg border border-slate-200 bg-white divide-x divide-slate-200">
       {items.map((it) => {
         const body = (
           <>
-            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 [&>svg]:h-3.5 [&>svg]:w-3.5">
+            <div className="flex items-center gap-1.5 whitespace-nowrap text-xs text-slate-500 [&>svg]:h-3.5 [&>svg]:w-3.5">
               {it.icon}
               {it.label}
             </div>
             <div className={cn("mt-1 text-xl font-semibold tabular-nums", tones[it.tone ?? "default"])}>{it.value}</div>
           </>
         );
-        const cls = cn("flex-1 border-b border-slate-100 px-4 py-3 text-left lg:border-b-0", it.active && "bg-blue-50/60 shadow-[inset_0_-2px_0_0_var(--color-blue-600)]");
+        const cls = cn("min-w-32 flex-1 snap-start px-4 py-3 text-left", it.active && "bg-blue-50 shadow-[inset_0_-2px_0_0_var(--color-blue-600)]");
         return it.onClick ? (
           <button key={it.label} onClick={it.onClick} className={cn(cls, "transition-colors hover:bg-slate-50")}>
             {body}
@@ -272,7 +269,7 @@ export function Stat({
       {icon && <div className={cn("rounded-md p-2 [&>svg]:h-4 [&>svg]:w-4", statAccent[tone])}>{icon}</div>}
     </div>
   );
-  const cls = "block rounded-lg border border-slate-200 bg-white p-4 shadow-xs";
+  const cls = "block rounded-lg border border-slate-200 bg-white p-4";
   return href ? (
     <Link href={href} className={cn(cls, "transition-colors hover:border-slate-300 hover:bg-slate-50/60")}>
       {body}
@@ -354,7 +351,7 @@ export function Badge({ tone = "slate", children, className, dot }: { tone?: Ton
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset",
+        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-medium ring-1 ring-inset",
         badgeTones[tone],
         className,
       )}
@@ -377,20 +374,52 @@ export function statusToneOf(value?: string | null): Tone {
   return statusTone[value] ?? statusTone[value.toUpperCase()] ?? "slate";
 }
 
+export const ROLE_TEXT: Record<string, string> = {
+  ADMIN: "Administrator",
+  NETWORK_ADMIN: "Tarmoq administratori",
+  OPERATOR: "Operator",
+  AUDITOR: "Auditor",
+  READ_ONLY: "Faqat o'qish",
+};
+
+/** The user reads words, not enum constants. */
+export const STATUS_TEXT: Record<string, string> = {
+  ONLINE: "Onlayn", OFFLINE: "Oflayn", UNREACHABLE: "Aloqa yo'q", AUTH_FAILED: "Kirish xatosi", MAINTENANCE: "Texnik xizmatda", UNKNOWN: "Noma'lum",
+  SUCCESS: "Muvaffaqiyatli", FAILED: "Xato", PARTIAL: "Qisman", PENDING: "Kutilmoqda", RUNNING: "Bajarilmoqda", CANCELLED: "Bekor qilingan", SKIPPED: "O'tkazib yuborilgan",
+  AUTHORIZED: "Ruxsat berilgan", QUARANTINED: "Karantinda", BLOCKED: "Bloklangan", ACTIVE: "Faol", STOPPED: "Tugagan",
+  TRUSTED: "Ishonchli", REJECTED: "Rad etilgan", FIRING: "Ochiq", ACKNOWLEDGED: "Qabul qilingan", RESOLVED: "Hal qilingan",
+  CRITICAL: "Kritik", WARNING: "Ogohlantirish", INFO: "Ma'lumot", SAFE: "Xavfsiz", DANGEROUS: "Xavfli",
+};
+
 export function StatusBadge({ value }: { value?: string | null }) {
   if (!value) return <span className="text-slate-400">—</span>;
   return (
     <Badge tone={statusToneOf(value)} dot>
-      {value}
+      {STATUS_TEXT[value.toUpperCase()] ?? value}
     </Badge>
   );
 }
 
 /* ---------- Table ---------- */
 export function Table({ children, className }: { children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLTableElement>(null);
+  // On phones a row is shown as a record, so every cell carries the name of its column.
+  useEffect(() => {
+    const table = ref.current;
+    if (!table) return;
+    const heads = [...table.querySelectorAll("thead th")].map((th) => th.textContent?.trim() ?? "");
+    for (const row of table.tBodies[0]?.rows ?? []) {
+      [...row.cells].forEach((cell, i) => {
+        if (heads[i]) cell.dataset.label = heads[i];
+        const text = cell.textContent?.trim();
+        const empty = !cell.querySelector("button, a, input, svg, img") && (!text || text === "—");
+        cell.toggleAttribute("data-empty", empty);
+      });
+    }
+  });
   return (
     <div className={cn("overflow-x-auto", className)}>
-      <table className="w-full text-left text-sm [&_tbody_tr:hover]:bg-slate-50/80 [&_tbody_tr:last-child>td]:border-b-0">{children}</table>
+      <table ref={ref} className="records w-full text-left text-sm [&_tbody_tr:hover]:bg-slate-50/80 [&_tbody_tr:last-child>td]:border-b-0">{children}</table>
     </div>
   );
 }
@@ -398,7 +427,7 @@ export function Th({ children, className }: { children?: ReactNode; className?: 
   return (
     <th
       className={cn(
-        "whitespace-nowrap border-b border-slate-200 bg-slate-50/80 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500",
+        "narrow whitespace-nowrap border-b border-slate-200 bg-slate-50 px-3 py-2 text-[13px] font-medium text-slate-500 first:pl-4 last:pr-4",
         className,
       )}
     >
@@ -408,7 +437,7 @@ export function Th({ children, className }: { children?: ReactNode; className?: 
 }
 export function Td({ children, className, colSpan }: { children?: ReactNode; className?: string; colSpan?: number }) {
   return (
-    <td colSpan={colSpan} className={cn("border-b border-slate-100 px-3 py-2.5 text-slate-700", className)}>
+    <td colSpan={colSpan} className={cn("border-b border-slate-100 px-3 py-2.5 text-slate-700 first:pl-4 last:pr-4", className)}>
       {children}
     </td>
   );
@@ -421,7 +450,7 @@ export function Pagination({ total, limit, offset, onChange }: { total: number; 
   return (
     <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-xs text-slate-500">
       <span>
-        {offset + 1}–{Math.min(offset + limit, total)} / {total} · {page}/{pages}-sahifa
+        {total} tadan {offset + 1}–{Math.min(offset + limit, total)}, {page}/{pages}-sahifa
       </span>
       <div className="flex gap-2">
         <Button size="sm" variant="secondary" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>
@@ -445,21 +474,21 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 pt-[8vh] backdrop-blur-[1px]" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-slate-900/50 sm:items-start sm:p-4 sm:pt-[8vh]" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal="true"
-        className={cn("w-full rounded-xl border border-slate-200 bg-white shadow-2xl", wide ? "max-w-4xl" : "max-w-lg")}
+        className={cn("flex max-h-[92dvh] w-full flex-col rounded-t-xl bg-white shadow-2xl sm:max-h-[84vh] sm:rounded-xl", wide ? "max-w-4xl" : "max-w-lg")}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
-          <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+          <h3 className="min-w-0 break-words text-base font-semibold text-slate-900">{title}</h3>
           <button onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Yopish">
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="max-h-[70vh] overflow-y-auto p-5">{children}</div>
-        {footer && <div className="flex justify-end gap-2 rounded-b-xl border-t border-slate-200 bg-slate-50 px-5 py-3">{footer}</div>}
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">{children}</div>
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:rounded-b-xl sm:px-5">{footer}</div>}
       </div>
     </div>
   );
@@ -468,10 +497,13 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
 /* ---------- Tabs ---------- */
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: ReactNode }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="mb-5 flex gap-1 overflow-x-auto border-b border-slate-200">
+    <div role="tablist" className="-mx-4 mb-5 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
       {tabs.map((t) => (
         <button
           key={t.id}
+          type="button"
+          role="tab"
+          aria-selected={value === t.id}
           onClick={() => onChange(t.id)}
           className={cn(
             "-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium transition-colors",
@@ -521,8 +553,8 @@ export function KV({ items }: { items: [ReactNode, ReactNode][] }) {
     <dl className="grid grid-cols-1 gap-x-8 text-sm sm:grid-cols-2">
       {items.map(([k, v], i) => (
         <div key={i} className="flex justify-between gap-3 border-b border-slate-100 py-2">
-          <dt className="text-slate-500">{k}</dt>
-          <dd className="text-right font-medium text-slate-900">{v ?? "—"}</dd>
+          <dt className="shrink-0 text-slate-500">{k}</dt>
+          <dd className="min-w-0 text-right font-medium text-slate-900 [overflow-wrap:anywhere]">{v ?? "—"}</dd>
         </div>
       ))}
     </dl>

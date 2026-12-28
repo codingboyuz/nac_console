@@ -1,45 +1,250 @@
 @import "tailwindcss";
 
+/*
+ * Palette taken from the equipment: powder-coated chassis grey, petrol for the console itself.
+ * Green, amber and red are reserved for state (link, warning, fault) and never decorate.
+ * The slate and blue scales are redefined here, so every page follows the theme.
+ */
+@theme {
+  --color-slate-50: #f5f8f8;
+  --color-slate-100: #e9eef0;
+  --color-slate-200: #d6dfe2;
+  --color-slate-300: #b9c7cc;
+  --color-slate-400: #7f939b;
+  --color-slate-500: #586d76;
+  --color-slate-600: #40555e;
+  --color-slate-700: #2d424b;
+  --color-slate-800: #1e323b;
+  --color-slate-900: #14262e;
+
+  --color-blue-50: #e6f3f5;
+  --color-blue-100: #cce6ea;
+  --color-blue-200: #9fd0d8;
+  --color-blue-500: #1690a6;
+  --color-blue-600: #0b7285;
+  --color-blue-700: #095c6b;
+  --color-blue-800: #0a4b57;
+
+  --color-petrol-600: #17606e;
+  --color-petrol-700: #124f5b;
+  --color-petrol-800: #0e4a56;
+  --color-petrol-900: #0a3842;
+  --color-petrol-100: #c5dde1;
+  --color-petrol-200: #97bfc6;
+
+  /* Hardware corners: controls are tighter than the plates they sit on. */
+  --radius-md: 0.25rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+}
+
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-archivo);
   --font-mono: var(--font-geist-mono);
 }
 
 :root {
   color-scheme: light;
-  /* Chart roles (dataviz reference palette, light surface) */
   --chart-surface: #ffffff;
-  --chart-grid: #eef0f3;
-  --chart-axis: #8a94a6;
-  --chart-text: #475569;
-  --chart-series-1: #257de0;
-  --status-good: #0aac23;
-  --status-warning: #fbb315;
-  --status-serious: #f18a59;
-  --status-critical: #dc3c3d;
+  --chart-grid: #e9eef0;
+  --chart-axis: #7f939b;
+  --chart-text: #40555e;
+  --chart-series-1: #0b7285;
+  --status-good: #1e9e5a;
+  --status-warning: #e0a100;
+  --status-serious: #e07a3f;
+  --status-critical: #d23b34;
 }
 
 body {
-  background: #f6f7f9;
-  color: #0f172a;
+  background: #edf1f2;
+  color: var(--color-slate-900);
 }
 
 ::selection {
-  background: #bfdbfe;
+  background: var(--color-blue-200);
 }
 
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+/* Archivo has a width axis: headings run wide like a chassis label, table heads run narrow. */
+.wide {
+  font-stretch: 112%;
 }
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border: 2px solid #f6f7f9;
-  border-radius: 6px;
+.narrow {
+  font-stretch: 88%;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+
+:where(a, button, input[type="checkbox"], [tabindex]):focus-visible {
+  outline: 2px solid var(--color-blue-600);
+  outline-offset: 2px;
 }
-::-webkit-scrollbar-track {
-  background: transparent;
+
+@media (hover: hover) {
+  * {
+    scrollbar-color: var(--color-slate-300) transparent;
+    scrollbar-width: thin;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* iOS zooms into inputs below 16px; fingers need taller targets than a mouse does. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+    min-height: 2.75rem;
+  }
+  button {
+    min-height: 2.5rem;
+  }
+  button.port {
+    min-height: 0;
+  }
+}
+
+/* Phones: each table row becomes a labelled record (labels are copied from the header by Table). */
+@media (max-width: 639px) {
+  .records thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .records,
+  .records tbody,
+  .records tr {
+    display: block;
+    width: 100%;
+  }
+  .records tr {
+    padding: 0.625rem 1rem;
+    border-bottom: 1px solid var(--color-slate-200);
+  }
+  .records tr:last-child {
+    border-bottom: 0;
+  }
+  .records td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    max-width: none;
+    padding: 0.25rem 0;
+    border: 0;
+    text-align: right;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .records td:first-child {
+    justify-content: flex-start;
+    text-align: left;
+    font-size: 0.9375rem;
+  }
+  .records td[data-label]:not(:first-child)::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--color-slate-500);
+  }
+  .records td:empty,
+  .records td[data-empty] {
+    display: none;
+  }
+  .records td[colspan] {
+    display: block;
+    text-align: left;
+  }
+}
+
+/* Front panel of a switch */
+.chassis {
+  background: linear-gradient(#2c4049, #22343c);
+  box-shadow:
+    inset 0 1px 0 #ffffff1f,
+    inset 0 -1px 0 #0000004d;
+}
+.chassis {
+  --port: 1.75rem;
+  --port-gap: 0.25rem;
+}
+.chassis.dense {
+  --port: 1.375rem; /* 48 ports fit the dashboard column without scrolling */
+  --port-gap: 0.125rem;
+}
+.port {
+  position: relative;
+  width: var(--port);
+  height: 1.5rem;
+  border-radius: 2px;
+  background: #0f1c22;
+  box-shadow: inset 0 0 0 1px #50656f;
+}
+.port::before {
+  /* the notch of an RJ45 socket */
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 0.75rem;
+  height: 0.3125rem;
+  transform: translateX(-50%);
+  background: #22343c;
+  box-shadow: inset 0 1px 0 #50656f;
+}
+.port.top::before {
+  top: 0;
+  bottom: auto;
+  box-shadow: inset 0 -1px 0 #50656f;
+}
+.port .led {
+  position: absolute;
+  left: 50%;
+  bottom: 0.5rem;
+  width: 0.625rem;
+  height: 0.3125rem;
+  transform: translateX(-50%);
+  border-radius: 1px;
+  background: #3c4f58;
+  transition: background-color 0.2s;
+}
+.port.top .led {
+  top: 0.5rem;
+  bottom: auto;
+}
+.port[data-state="up"] .led {
+  background: #3ddc84;
+  box-shadow: 0 0 6px #3ddc8499;
+}
+.port[data-state="off"] .led {
+  background: #e0a100;
+}
+.port[data-state="stale"] .led {
+  background: #6d7f87;
+}
+button.port:hover {
+  box-shadow: inset 0 0 0 1px #c5dde1;
+}
+.port:focus-visible {
+  outline-color: #ffffff;
+}
+.led-boot {
+  animation: led-boot 0.25s steps(2, end) forwards;
+}
+@keyframes led-boot {
+  to {
+    background: #3ddc84;
+    box-shadow: 0 0 6px #3ddc8499;
+  }
 }

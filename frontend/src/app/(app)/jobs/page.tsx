@@ -5,7 +5,7 @@ import { CheckCircle2, Clock, ListChecks, Loader, Plus, XCircle } from "lucide-r
 import Link from "next/link";
 import { useState } from "react";
 import { JobForm } from "@/components/job-form";
-import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, Pagination, Select, StatStrip, StatusBadge, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, Pagination, Select, StatStrip, StatusBadge, Table, Td, Th, STATUS_TEXT } from "@/components/ui";
 import { useCounts } from "@/hooks/use-counts";
 import { Can, useCan } from "@/hooks/use-me";
 import { api } from "@/lib/api";
@@ -18,18 +18,19 @@ const LIMIT = 50;
 export default function JobsPage() {
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
+  const [routine, setRoutine] = useState(false);
   const [offset, setOffset] = useState(0);
   const [creating, setCreating] = useState(false);
   const types = useQuery({ queryKey: ["job-types"], queryFn: () => api.get<JobType[]>("/jobs/types") });
   const { data, error, isPending } = useQuery({
-    queryKey: ["jobs", { status, type, offset }],
-    queryFn: () => api.get<Page<Job>>("/jobs", { status, type, limit: LIMIT, offset }),
+    queryKey: ["jobs", { status, type, routine, offset }],
+    queryFn: () => api.get<Page<Job>>("/jobs", { status, type, routine: String(routine), limit: LIMIT, offset }),
     placeholderData: keepPreviousData,
     refetchInterval: 10_000,
   });
 
   const can = useCan();
-  const counts = useCounts("/jobs", "status", ["RUNNING", "PENDING", "SUCCESS", "PARTIAL", "FAILED"], { refetchInterval: 10_000 });
+  const counts = useCounts("/jobs", "status", ["RUNNING", "PENDING", "SUCCESS", "PARTIAL", "FAILED"], { refetchInterval: 10_000, base: { routine: String(routine) } });
   const pick = (v: string) => () => {
     setStatus((cur) => (cur === v ? "" : v));
     setOffset(0);
@@ -39,7 +40,7 @@ export default function JobsPage() {
     <>
       <PageHeader
         title="Vazifalar"
-        subtitle="Ko'p qurilmali bulk operatsiyalar (Celery navbati)"
+        subtitle="Bir nechta switch'da birdaniga bajariladigan amallar"
         actions={
           <Can perm={P.JOBS_CREATE}>
             <Button onClick={() => setCreating(true)}>
@@ -59,11 +60,11 @@ export default function JobsPage() {
         ]}
       />
       <Card bodyClassName="p-0">
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-2.5">
+        <div className="flex flex-wrap gap-2 max-sm:[&>*]:w-full max-sm:[&>*]:max-w-none border-b border-slate-200 bg-slate-50/60 px-3 py-2.5">
           <Select className="w-40" value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}>
             <option value="">Barcha holatlar</option>
             {["PENDING", "RUNNING", "SUCCESS", "PARTIAL", "FAILED", "CANCELLED"].map((s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>{STATUS_TEXT[s] ?? s}</option>
             ))}
           </Select>
           <Select className="w-56" value={type} onChange={(e) => { setType(e.target.value); setOffset(0); }}>
@@ -72,6 +73,10 @@ export default function JobsPage() {
               <option key={t.name}>{t.name}</option>
             ))}
           </Select>
+          <label className="flex items-center gap-2 px-1 text-sm text-slate-600">
+            <input type="checkbox" checked={routine} onChange={(e) => { setRoutine(e.target.checked); setOffset(0); }} />
+            Davriy so&apos;rovlar ham
+          </label>
         </div>
         {error ? (
           <div className="p-4"><ErrorBox error={error} /></div>

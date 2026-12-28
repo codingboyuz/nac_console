@@ -11,5 +11,7 @@ from app.workers.runtime import get_runtime
 @celery_app.task(name="app.workers.tasks.maintenance.metrics")  # type: ignore[untyped-decorator]
 def metrics() -> dict[str, Any]:
     runtime = get_runtime()
-    result: dict[str, Any] = runtime.run(runtime.services.monitoring.maintain())
+    services = runtime.services
+    result: dict[str, Any] = runtime.run(services.monitoring.maintain())
+    result["jobs"] = runtime.run(services.jobs.purge(services.settings.job_retention_days))
     return result

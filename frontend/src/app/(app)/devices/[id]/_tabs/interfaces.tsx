@@ -39,7 +39,10 @@ export function InterfacesTab({ device }: { device: Device }) {
   // Separate from the query, so that a live update never opens an SSH session to the switch.
   const reread = useMutation({
     mutationFn: () => api.get<Interface[]>(base, { refresh: true }),
-    onSuccess: (rows) => qc.setQueryData(["interfaces", device.id], rows),
+    onSuccess: (rows) => {
+      qc.setQueryData(["interfaces", device.id], rows);
+      qc.setQueryData(["interfaces", device.id, "stored"], rows);
+    },
     onError: (e) => toast.error(errorMessage(e)),
   });
   const canConf = can(P.DEVICE_CONFIGURE);

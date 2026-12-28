@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { DeviceForm } from "@/components/device-form";
-import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, Pagination, SearchInput, Select, StatStrip, StatusBadge, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Card, Empty, ErrorBox, Loading, PageHeader, Pagination, SearchInput, Select, StatStrip, StatusBadge, Table, Td, Th, Toolbar, STATUS_TEXT } from "@/components/ui";
 import { useCounts } from "@/hooks/use-counts";
 import { Can, useCan } from "@/hooks/use-me";
 import { usePlatforms, vendorTone } from "@/hooks/use-platforms";
@@ -73,12 +73,12 @@ export default function DevicesPage() {
         ]}
       />
       <Card bodyClassName="p-0">
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-2.5">
+        <Toolbar>
           <SearchInput className="max-w-64" placeholder="Hostname yoki IP bo'yicha qidirish..." value={q} onChange={(e) => reset(setQ)(e.target.value)} />
           <Select className="w-40" value={status} onChange={(e) => reset(setStatus)(e.target.value)}>
             <option value="">Barcha holatlar</option>
             {["ONLINE", "OFFLINE", "UNREACHABLE", "AUTH_FAILED", "MAINTENANCE", "UNKNOWN"].map((s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>{STATUS_TEXT[s] ?? s}</option>
             ))}
           </Select>
           <Select className="w-56" value={platform} onChange={(e) => reset(setPlatform)(e.target.value)}>
@@ -89,13 +89,13 @@ export default function DevicesPage() {
               </option>
             ))}
           </Select>
-          <Select className="w-36" value={family} onChange={(e) => reset(setFamily)(e.target.value)}>
+          <Select className="w-40" value={family} onChange={(e) => reset(setFamily)(e.target.value)}>
             <option value="">Barcha oilalar</option>
             {["S", "CE", "AR", "UNKNOWN"].map((s) => (
               <option key={s}>{s}</option>
             ))}
           </Select>
-          <Select className="ml-auto w-44" value={sort} onChange={(e) => setSort(e.target.value)}>
+          <Select className="w-44 sm:ml-auto" value={sort} onChange={(e) => setSort(e.target.value)}>
             <option value="hostname">Hostname ↑</option>
             <option value="-hostname">Hostname ↓</option>
             <option value="mgmt_ip">IP ↑</option>
@@ -103,7 +103,7 @@ export default function DevicesPage() {
             <option value="-last_seen">Oxirgi ko&apos;rilgan</option>
             <option value="-created_at">Yangi qo&apos;shilgan</option>
           </Select>
-        </div>
+        </Toolbar>
         {error ? (
           <div className="p-4">
             <ErrorBox error={error} />
@@ -172,7 +172,7 @@ export default function DevicesPage() {
                     <Td className="text-xs">{d.vrp_version ?? "—"}</Td>
                     <Td>
                       <span className="inline-flex items-center gap-1">
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] uppercase text-slate-600">{d.protocol}</span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-600">{d.protocol}</span>
                         {d.security_warning && <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />}
                       </span>
                     </Td>

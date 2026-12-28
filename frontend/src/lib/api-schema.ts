@@ -13482,6 +13482,8 @@ export interface operations {
             query?: {
                 status?: components["schemas"]["JobStatus"] | null;
                 type?: string | null;
+                /** @description include the scheduler's polling jobs */
+                routine?: boolean;
                 limit?: number;
                 offset?: number;
                 sort?: string | null;

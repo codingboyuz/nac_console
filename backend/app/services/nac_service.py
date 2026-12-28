@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.config import Settings
 from app.core.database import Database
@@ -114,7 +114,7 @@ class NacService:
                 auth_method=req.auth_method,
                 user_groups=req.user_groups,
                 site=site,
-                now=datetime.now(UTC),
+                now=datetime.now(self._settings.local_zone),
                 registered=endpoint.registered,
                 endpoint_group=endpoint.endpoint_group,
                 device_type=endpoint.device_type,
@@ -196,7 +196,7 @@ class NacService:
                 return
             if row.status is not EndpointStatus.BLOCKED:  # manual blocks stick
                 row.status = EndpointStatus(decision.endpoint_status)
-            row.vlan = decision.vlan if decision.vlan is not None else row.vlan
+            row.vlan = decision.vlan  # None: rejected, or the port keeps its own VLAN
             row.authorization_state = f"{decision.result}:{decision.policy_name}"
             await uow.commit()
         if decision.result == "accept":
@@ -232,6 +232,21 @@ class NacService:
                     acct_session_id=req.session_id, mac=mac, nas_ip=req.nas_ip, started_at=now
                 )
                 uow.session.add(row)
+                await uow.session.flush()
+            if req.status_type == "Start":
+                if row.status == "STOPPED":  # a rebooted switch counts its session ids from 1 again
+                    row.status, row.mac, row.started_at = "ACTIVE", mac, now
+                    row.stopped_at = row.terminate_cause = row.username = row.framed_ip = None
+                # The Stop of an earlier session was lost on the way: a MAC is in one place only.
+                await uow.session.execute(
+                    update(NacSession)
+                    .where(
+                        NacSession.mac == mac,
+                        NacSession.status == "ACTIVE",
+                        NacSession.id != row.id,
+                    )
+                    .values(status="STOPPED", stopped_at=now, terminate_cause="Superseded")
+                )
             row.username = req.username or row.username
             row.nas_port_id = req.nas_port_id or row.nas_port_id
             row.framed_ip = req.framed_ip or row.framed_ip
@@ -252,6 +267,18 @@ class NacService:
                 endpoint.ip = req.framed_ip or endpoint.ip
                 row.vlan = endpoint.vlan
             await uow.commit()
+
+    async def nas_restarted(self, nas_ip: str) -> int:
+        """Accounting-On/Off: the switch forgot its sessions and will send no Stop for them."""
+        now = datetime.now(UTC)
+        async with UnitOfWork(self._db) as uow:
+            result = await uow.session.execute(
+                update(NacSession)
+                .where(NacSession.nas_ip == nas_ip, NacSession.status == "ACTIVE")
+                .values(status="STOPPED", stopped_at=now, terminate_cause="NAS-Reboot")
+            )
+            await uow.commit()
+        return int(result.rowcount)  # type: ignore[attr-defined]
 
     # --- endpoint inventory ------------------------------------------------------------------
     async def endpoints(self, query: ListQuery, mac: str | None = None) -> Page[Endpoint]:

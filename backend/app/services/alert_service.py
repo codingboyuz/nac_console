@@ -26,6 +26,8 @@ from app.services.notifications import Channel
 
 log = get_logger(__name__)
 _STATE = "alert:state:{}"
+OPEN = ("FIRING", "ACKNOWLEDGED")
+PORT_METRIC = "if_oper"
 _FLAP = "alert:flap:{}"
 
 
@@ -62,7 +64,7 @@ class AlertService:
         self.deliverer = AlertDeliverer(db, channels)
 
     # --- rules -----------------------------------------------------------------------------
-    async def rules(self) -> list[AlertRule]:
+    async def rules(self, *, enabled_only: bool = False) -> list[AlertRule]:
         async with UnitOfWork(self._db) as uow:
             count = await uow.session.scalar(select(func.count()).select_from(AlertRule))
             if not count:
@@ -71,11 +73,10 @@ class AlertService:
                     for r in alerting.DEFAULT_RULES
                 )
                 await uow.commit()
-            return list(
-                (
-                    await uow.session.scalars(select(AlertRule).where(AlertRule.enabled.is_(True)))
-                ).all()
-            )
+            stmt = select(AlertRule).order_by(AlertRule.name)
+            if enabled_only:
+                stmt = stmt.where(AlertRule.enabled.is_(True))
+            return list((await uow.session.scalars(stmt)).all())
 
     async def upsert_rule(self, values: dict[str, Any]) -> AlertRule:
         await self.rules()  # seed defaults first
@@ -90,7 +91,57 @@ class AlertService:
                 for key, value in values.items():
                     setattr(row, key, value)
             await uow.commit()
-            return row
+        if not row.enabled:
+            await self._forget_rule(row)
+        return row
+
+    async def _forget_rule(self, rule: AlertRule) -> None:
+        """A disabled rule is no longer evaluated, so nothing else would close its alerts."""
+        async for key in self._redis.scan_iter(_STATE.format(f"{rule.id}:*")):
+            await self._redis.delete(key)
+        async with UnitOfWork(self._db) as uow:
+            keys = await uow.session.scalars(
+                select(Alert.dedupe_key).where(Alert.rule_id == rule.id, Alert.state.in_(OPEN))
+            )
+            open_keys = set(keys.all())
+        for key in open_keys:
+            await self.resolve_key(key)
+
+    async def ports_disabled(self, device: Device, ports: list[str]) -> None:
+        """Ports an administrator shut are not sampled: close what is open about their link."""
+        if not ports:
+            return
+        rules = [r for r in await self.rules(enabled_only=True) if r.metric == PORT_METRIC]
+        if not rules:
+            return
+        await self._redis.delete(
+            *(_STATE.format(f"{r.id}:{device.id}:{port}") for r in rules for port in ports)
+        )
+        keys = {f"{r.alert_type}:{device.id}:{port}" for r in rules for port in ports}
+        async with UnitOfWork(self._db) as uow:
+            found = await uow.session.scalars(
+                select(Alert.dedupe_key).where(Alert.dedupe_key.in_(keys), Alert.state.in_(OPEN))
+            )
+            open_keys = set(found.all())
+        for key in open_keys:
+            await self.resolve_key(key)
+
+    async def device_removed(self, device_id: uuid.UUID) -> None:
+        async with UnitOfWork(self._db) as uow:
+            found = await uow.session.scalars(
+                select(Alert.dedupe_key).where(Alert.device_id == device_id, Alert.state.in_(OPEN))
+            )
+            open_keys = set(found.all())
+        for key in open_keys:
+            await self.resolve_key(key, notify=False)
+
+    async def _is_open(self, dedupe: str) -> bool:
+        async with UnitOfWork(self._db) as uow:
+            return bool(
+                await uow.session.scalar(
+                    select(Alert.id).where(Alert.dedupe_key == dedupe, Alert.state.in_(OPEN))
+                )
+            )
 
     async def add_maintenance(
         self, values: dict[str, Any], created_by: uuid.UUID
@@ -102,10 +153,19 @@ class AlertService:
             return row
 
     async def process_sample(
-        self, device: Device, metric: str, value: float | None, interface: str | None = None
+        self,
+        device: Device,
+        metric: str,
+        value: float | None,
+        interface: str | None = None,
+        *,
+        rules: list[AlertRule] | None = None,
+        went_down: bool = False,
     ) -> None:
+        """``rules`` saves a query per sample when a poll evaluates hundreds of them;
+        ``went_down`` says that the stored state of this port was up until now."""
         now = datetime.now(UTC)
-        for rule in await self.rules():
+        for rule in rules if rules is not None else await self.rules(enabled_only=True):
             if (
                 rule.metric != metric
                 or rule.threshold is None
@@ -116,10 +176,23 @@ class AlertService:
                 rule.operator, rule.threshold, rule.clear_threshold, rule.for_seconds
             )
             key = f"{rule.id}:{device.id}:{interface or '-'}"
+            dedupe = f"{rule.alert_type}:{device.id}:{interface or '-'}"
             raw = await self._redis.get(_STATE.format(key))
+            # Without a stored state (new series, or Redis was emptied) the open alert decides.
             stored: dict[str, Any] = (
-                json.loads(raw) if raw else {"firing": False, "pending_since": None}
+                json.loads(raw)
+                if raw
+                else {"firing": await self._is_open(dedupe), "pending_since": None}
             )
+            if metric == PORT_METRIC and value is not None and spec.breached(value):
+                # An empty socket is not an outage: only a port that had a link can lose it.
+                first_seen = raw is None and not stored["firing"]
+                if (first_seen or stored.get("unused")) and not went_down:
+                    if first_seen:
+                        await self._redis.set(
+                            _STATE.format(key), json.dumps({**stored, "unused": True})
+                        )
+                    continue
             state = alerting.EvalState(
                 stored["firing"],
                 (
@@ -151,7 +224,7 @@ class AlertService:
                     rule=rule,
                 )
             elif transition is alerting.Transition.RESOLVE:
-                await self.resolve_key(f"{rule.alert_type}:{device.id}:{interface or '-'}")
+                await self.resolve_key(dedupe)
 
     @staticmethod
     def _message(
@@ -251,20 +324,45 @@ class AlertService:
             await self.deliverer.dispatch(delivery.id)
         return alert
 
-    async def resolve_key(self, dedupe: str) -> None:
+    async def resolve_key(self, dedupe: str, *, notify: bool = True) -> None:
+        """Close every open alert of the key and tell those who were told that it started."""
         now = datetime.now(UTC)
+        deliveries: list[AlertDelivery] = []
         async with UnitOfWork(self._db) as uow:
-            alert = await uow.session.scalar(
-                select(Alert).where(
-                    Alert.dedupe_key == dedupe, Alert.state.in_(["FIRING", "ACKNOWLEDGED"])
-                )
+            alerts = list(
+                (
+                    await uow.session.scalars(
+                        select(Alert)
+                        .where(Alert.dedupe_key == dedupe, Alert.state.in_(OPEN))
+                        .with_for_update()
+                    )
+                ).all()
             )
-            if alert is None:
+            if not alerts:
                 return
-            alert.state, alert.resolved_at = "RESOLVED", now
+            for alert in alerts:
+                alert.state, alert.resolved_at = "RESOLVED", now
+            if notify:
+                told = await uow.session.scalars(
+                    select(AlertDelivery.channel)
+                    .where(
+                        AlertDelivery.alert_id.in_([a.id for a in alerts]),
+                        AlertDelivery.event == "firing",
+                        AlertDelivery.status != "DEAD",
+                    )
+                    .distinct()
+                )
+                deliveries = [
+                    AlertDelivery(alert_id=alerts[0].id, channel=c, event="resolved")
+                    for c in told.all()
+                ]
+                uow.session.add_all(deliveries)
             await uow.commit()
         await self._flapping(dedupe, now, None)
-        await self._events.publish(ALERTS_CHANNEL, alert_message(alert))
+        for alert in alerts:
+            await self._events.publish(ALERTS_CHANNEL, alert_message(alert))
+        for delivery in deliveries:
+            await self.deliverer.dispatch(delivery.id)
 
     async def acknowledge(self, principal: Principal, alert_id: uuid.UUID) -> Alert:
         async with UnitOfWork(self._db) as uow:

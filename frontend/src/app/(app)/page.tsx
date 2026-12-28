@@ -1,26 +1,11 @@
 "use client";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
-import {
-  AlertOctagon,
-  AlertTriangle,
-  BellRing,
-  CheckCircle2,
-  Cpu,
-  Fingerprint,
-  Info,
-  ListChecks,
-  RefreshCw,
-  Server,
-  ServerCrash,
-  ShieldAlert,
-  Waypoints,
-} from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
-import { Badge, Card, CardLink, Empty, Meter, PageHeader, Stat, StatusBadge, Table, Td, Th } from "@/components/ui";
-import { useCan, useMe } from "@/hooks/use-me";
-import { usePlatforms, vendorTone } from "@/hooks/use-platforms";
+import { PortLegend, PortPanel } from "@/components/port-panel";
+import { Badge, Card, CardLink, Empty, Meter, PageHeader, StatusBadge, Table, Td, Th } from "@/components/ui";
+import { useCan } from "@/hooks/use-me";
 import { api } from "@/lib/api";
 import { cn, fmtRelative } from "@/lib/format";
 import { P } from "@/lib/perms";
@@ -29,29 +14,17 @@ import type { Alert, Audit, Device, Job, NacSession, Page } from "@/lib/types";
 const count = (path: string, query: Record<string, string>) => () =>
   api.get<Page<unknown>>(path, { ...query, limit: 1 }).then((p) => p.total);
 
-/* Fleet status, in the order the bar draws them; status colours are reserved for state. */
-const FLEET = [
-  { status: "ONLINE", label: "Onlayn", color: "var(--status-good)", icon: CheckCircle2, text: "text-emerald-700" },
-  { status: "AUTH_FAILED", label: "Autentifikatsiya xatosi", color: "var(--status-warning)", icon: ShieldAlert, text: "text-amber-700" },
-  { status: "MAINTENANCE", label: "Texnik xizmatda", color: "#8b7ff0", icon: Info, text: "text-violet-700" },
-  { status: "OFFLINE", label: "Oflayn", color: "var(--status-serious)", icon: AlertTriangle, text: "text-orange-700" },
-  { status: "UNREACHABLE", label: "Yetib bo'lmaydi", color: "var(--status-critical)", icon: ServerCrash, text: "text-red-700" },
-  { status: "UNKNOWN", label: "Noma'lum", color: "#cbd5e1", icon: Info, text: "text-slate-500" },
-] as const;
-
-const SEVERITIES = [
-  { id: "critical", label: "Kritik", icon: AlertOctagon, cls: "text-red-600 bg-red-50" },
-  { id: "warning", label: "Ogohlantirish", icon: AlertTriangle, cls: "text-amber-600 bg-amber-50" },
-  { id: "info", label: "Ma'lumot", icon: Info, cls: "text-blue-600 bg-blue-50" },
-] as const;
-
-function greeting() {
-  const h = new Date().getHours();
-  return h < 6 ? "Xayrli tun" : h < 12 ? "Xayrli tong" : h < 18 ? "Xayrli kun" : "Xayrli kech";
+function Count({ href, label, value, note, tone }: { href: string; label: string; value?: number; note?: string; tone?: "bad" | "warn" }) {
+  return (
+    <Link href={href} className="min-w-36 flex-1 snap-start px-4 py-3 hover:bg-slate-50">
+      <div className="whitespace-nowrap text-sm text-slate-500">{label}</div>
+      <div className={cn("text-2xl font-semibold tabular-nums", tone === "bad" ? "text-red-700" : tone === "warn" ? "text-amber-700" : "text-slate-900")}>{value ?? "—"}</div>
+      <div className="min-h-4 whitespace-nowrap text-xs text-slate-500">{note}</div>
+    </Link>
+  );
 }
 
 export default function DashboardPage() {
-  const me = useMe();
   const can = useCan();
   const canDev = can(P.DEVICES_READ);
   const canAlerts = can(P.ALERTS_READ);
@@ -59,7 +32,6 @@ export default function DashboardPage() {
   const canNac = can(P.NAC_READ);
   const canMon = can(P.MONITORING_READ);
   const canAudit = can(P.AUDIT_READ);
-  const platforms = usePlatforms();
 
   const devices = useQuery({
     queryKey: ["dash", "devices"],
@@ -75,11 +47,11 @@ export default function DashboardPage() {
   });
   const jobs = useQuery({
     queryKey: ["dash", "jobs"],
-    queryFn: () => api.get<Page<Job>>("/jobs", { limit: 6, sort: "-created_at" }),
+    queryFn: () => api.get<Page<Job>>("/jobs", { limit: 6, sort: "-created_at", routine: "false" }),
     enabled: canJobs,
     refetchInterval: 15_000,
   });
-  const running = useQuery({ queryKey: ["dash", "jobs-run"], queryFn: count("/jobs", { status: "RUNNING" }), enabled: canJobs, refetchInterval: 15_000 });
+  const running = useQuery({ queryKey: ["dash", "jobs-run"], queryFn: count("/jobs", { status: "RUNNING", routine: "false" }), enabled: canJobs, refetchInterval: 15_000 });
   const endpoints = useQuery({ queryKey: ["dash", "ep"], queryFn: count("/nac/endpoints", {}), enabled: canNac });
   const quarantined = useQuery({ queryKey: ["dash", "ep-q"], queryFn: count("/nac/endpoints", { status: "QUARANTINED" }), enabled: canNac });
   const sessions = useQuery({
@@ -96,22 +68,6 @@ export default function DashboardPage() {
   });
 
   const items = useMemo(() => devices.data?.items ?? [], [devices.data]);
-  const byStatus = useMemo(() => {
-    const m: Record<string, number> = {};
-    for (const d of items) m[d.status] = (m[d.status] ?? 0) + 1;
-    return m;
-  }, [items]);
-  const byPlatform = useMemo(() => {
-    const m = new Map<string, { platform: string; vendor: string; total: number; online: number; down: number }>();
-    for (const d of items) {
-      const row = m.get(d.platform) ?? { platform: d.platform, vendor: d.vendor, total: 0, online: 0, down: 0 };
-      row.total += 1;
-      if (d.status === "ONLINE") row.online += 1;
-      if (d.status === "UNREACHABLE" || d.status === "OFFLINE") row.down += 1;
-      m.set(d.platform, row);
-    }
-    return [...m.values()].sort((a, b) => b.total - a.total);
-  }, [items]);
   const online = items.filter((d) => d.status === "ONLINE");
   const down = items.filter((d) => d.status === "UNREACHABLE" || d.status === "OFFLINE");
   const total = devices.data?.total ?? 0;
@@ -134,198 +90,91 @@ export default function DashboardPage() {
   const firing = alerts.data?.items ?? [];
   const sevCount = (s: string) => firing.filter((a) => a.severity.toLowerCase() === s).length;
   const critical = sevCount("critical");
-  const label = (platform: string) => platforms.data?.find((p) => p.platform === platform)?.label ?? platform;
   const deviceName = (id?: string | null) => items.find((d) => d.id === id)?.hostname ?? (id ? id.slice(0, 8) : "—");
 
-  const refreshing = devices.isFetching || alerts.isFetching || jobs.isFetching;
+  const headline = !devices.data
+    ? "Tarmoq holati"
+    : !total
+      ? "Hali switch qo'shilmagan"
+      : down.length
+        ? `${down.length} ta switch bilan aloqa yo'q`
+        : online.length === items.length
+          ? "Barcha switch'lar ishlayapti"
+          : `${items.length} tadan ${online.length} ta switch ishlayapti`;
+  // Faults first, then the busiest names; the rest is one click away.
+  const rack = [...down, ...items.filter((d) => !down.includes(d))].slice(0, 6);
 
   return (
     <>
-      <PageHeader
-        title={`${greeting()}, ${me.full_name || me.username}`}
-        subtitle="Tarmoq infratuzilmasi va kirishni nazorat qilish holati — real vaqtda"
-        actions={
-          <span className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-500 shadow-xs">
-            <RefreshCw className={cn("h-3.5 w-3.5", refreshing && "animate-spin text-blue-600")} />
-            Avtomatik yangilanish · 30 s
-          </span>
-        }
-      />
+      <PageHeader icon={null} title={headline} subtitle={critical ? `${critical} ta kritik ogohlantirish ochiq` : firing.length ? `${firing.length} ta ogohlantirish ochiq` : "Ochiq ogohlantirish yo'q"} />
 
-      {/* KPI row */}
-      <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-        {canDev && (
-          <>
-            <Stat
-              label="Qurilmalar"
-              value={devices.data ? total : "—"}
-              hint={devices.data ? `${online.length} onlayn` : undefined}
-              icon={<Server />}
-              href="/devices"
-            />
-            <Stat
-              label="Mavjudlik"
-              value={availability !== null ? `${availability}%` : "—"}
-              hint="onlayn / jami"
-              tone={availability === null ? "default" : availability >= 99 ? "good" : availability >= 90 ? "warn" : "bad"}
-              icon={<CheckCircle2 />}
-            />
-            <Stat
-              label="Ishlamayotgan"
-              value={devices.data ? down.length : "—"}
-              hint="oflayn yoki yetib bo'lmaydi"
-              tone={down.length ? "bad" : "good"}
-              icon={<ServerCrash />}
-              href="/devices?status=UNREACHABLE"
-            />
-          </>
-        )}
-        {canAlerts && (
-          <Stat
-            label="Ochiq ogohlantirishlar"
-            value={alerts.data?.total ?? "—"}
-            hint={alerts.data ? `${critical} ta kritik` : undefined}
-            tone={critical ? "bad" : alerts.data?.total ? "warn" : "good"}
-            icon={<BellRing />}
-            href="/alerts"
-          />
-        )}
-        {canNac && (
-          <>
-            <Stat
-              label="Faol NAC sessiyalar"
-              value={sessions.data?.length ?? "—"}
-              hint={endpoints.data !== undefined ? `${endpoints.data} ta endpoint` : undefined}
-              icon={<Waypoints />}
-              href="/nac/sessions"
-            />
-            <Stat
-              label="Karantinda"
-              value={quarantined.data ?? "—"}
-              hint="noma'lum qurilmalar"
-              tone={quarantined.data ? "warn" : "default"}
-              icon={<Fingerprint />}
-              href="/nac/endpoints"
-            />
-          </>
-        )}
-        {!canNac && canJobs && (
-          <Stat label="Bajarilayotgan vazifalar" value={running.data ?? "—"} icon={<ListChecks />} href="/jobs" />
-        )}
+      <div className="mb-5 flex snap-x overflow-x-auto rounded-lg border border-slate-200 bg-white divide-x divide-slate-200">
+        {canDev && <Count href="/devices" label="Switch'lar" value={devices.data && total} note={availability !== null ? `${availability}% ishlayapti` : undefined} />}
+        {canAlerts && <Count href="/alerts" label="Ogohlantirishlar" value={alerts.data?.total} note={critical ? `${critical} ta kritik` : undefined} tone={critical ? "bad" : undefined} />}
+        {canNac && <Count href="/nac/sessions" label="Tarmoqqa ulanganlar" value={sessions.data?.length} note={endpoints.data !== undefined ? `${endpoints.data} ta ma'lum qurilma` : undefined} />}
+        {canNac && <Count href="/nac/endpoints" label="Karantinda" value={quarantined.data} tone={quarantined.data ? "warn" : undefined} />}
+        {canJobs && <Count href="/jobs" label="Bajarilayotgan vazifalar" value={running.data} />}
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-3">
-        {/* Fleet health */}
+      <div className="grid gap-5 xl:grid-cols-3">
         {canDev && (
-          <Card
-            className="xl:col-span-2"
-            title="Qurilmalar holati"
-            subtitle={total > items.length ? `Birinchi ${items.length} ta qurilma bo'yicha` : `${total} ta qurilma`}
-            actions={<CardLink href="/devices" />}
-          >
-            {items.length ? (
-              <>
-                <div className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-slate-100" role="img" aria-label="Qurilmalar holati taqsimoti">
-                  {FLEET.filter((f) => byStatus[f.status]).map((f) => (
-                    <div
-                      key={f.status}
-                      className="h-full first:rounded-l-full last:rounded-r-full"
-                      style={{ width: `${(byStatus[f.status] / items.length) * 100}%`, background: f.color }}
-                      title={`${f.label}: ${byStatus[f.status]}`}
-                    />
-                  ))}
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-3">
-                  {FLEET.map((f) => (
-                    <div key={f.status} className="flex items-center gap-2 text-xs">
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: f.color }} />
-                      <f.icon className={cn("h-3.5 w-3.5", f.text)} />
-                      <span className="text-slate-600">{f.label}</span>
-                      <span className="ml-auto font-semibold tabular-nums text-slate-900">{byStatus[f.status] ?? 0}</span>
+          <Card className="xl:col-span-2" title="Switch'lar" actions={<PortLegend />} bodyClassName="p-0">
+            {rack.length ? (
+              <ul className="divide-y divide-slate-100">
+                {rack.map((d) => (
+                  <li key={d.id} className="px-4 py-3">
+                    <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <Link href={`/devices/${d.id}`} className="font-semibold text-slate-900 underline-offset-4 hover:text-blue-600 hover:underline">
+                        {d.hostname}
+                      </Link>
+                      <StatusBadge value={d.status} />
+                      <span className="text-sm text-slate-500">
+                        {d.vendor} {d.model ?? ""}
+                      </span>
+                      <span className="font-mono text-xs text-slate-500 sm:ml-auto">{d.mgmt_ip}</span>
                     </div>
-                  ))}
-                </div>
-                <div className="-mx-4 mt-5 border-t border-slate-200">
-                  <Table>
-                    <thead>
-                      <tr>
-                        <Th>Platforma</Th>
-                        <Th>Vendor</Th>
-                        <Th className="text-right">Jami</Th>
-                        <Th className="text-right">Onlayn</Th>
-                        <Th className="text-right">Ishlamayapti</Th>
-                        <Th>Mavjudlik</Th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {byPlatform.map((r) => (
-                        <tr key={r.platform}>
-                          <Td className="font-medium text-slate-900">{label(r.platform)}</Td>
-                          <Td>
-                            <Badge tone={vendorTone[r.vendor] ?? "slate"}>{r.vendor}</Badge>
-                          </Td>
-                          <Td className="text-right tabular-nums">{r.total}</Td>
-                          <Td className="text-right tabular-nums text-emerald-700">{r.online}</Td>
-                          <Td className={cn("text-right tabular-nums", r.down ? "font-semibold text-red-600" : "text-slate-400")}>{r.down}</Td>
-                          <Td>
-                            <Meter value={(r.online / r.total) * 100} mode="health" />
-                          </Td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </Table>
-                </div>
-              </>
+                    <PortPanel device={d} />
+                  </li>
+                ))}
+              </ul>
             ) : devices.isPending ? (
               <Empty>Yuklanmoqda...</Empty>
             ) : (
               <Empty>
-                Hali qurilma qo&apos;shilmagan. <CardLink href="/devices">Qurilma qo&apos;shish</CardLink>
+                Birinchi switch&apos;ni qo&apos;shing, portlari shu yerda ko&apos;rinadi. <CardLink href="/devices">Switch qo&apos;shish</CardLink>
               </Empty>
+            )}
+            {total > rack.length && (
+              <div className="border-t border-slate-200 px-4 py-2.5">
+                <CardLink href="/devices">Barcha {total} ta switch</CardLink>
+              </div>
             )}
           </Card>
         )}
 
-        {/* Alerts by severity */}
         {canAlerts && (
-          <Card title="Ogohlantirishlar" subtitle="Hozir ochiq, daraja bo'yicha" actions={<CardLink href="/alerts" />} bodyClassName="p-0">
-            <div className="grid grid-cols-3 divide-x divide-slate-200 border-b border-slate-200">
-              {SEVERITIES.map((s) => (
-                <div key={s.id} className="px-2 py-3 text-center">
-                  <div className={cn("mx-auto mb-1.5 grid h-7 w-7 place-items-center rounded-md", s.cls)}>
-                    <s.icon className="h-3.5 w-3.5" />
-                  </div>
-                  <div className="text-lg font-semibold tabular-nums text-slate-900">{sevCount(s.id)}</div>
-                  <div className="text-[11px] leading-tight text-slate-500">{s.label}</div>
-                </div>
-              ))}
-            </div>
+          <Card title="Ochiq ogohlantirishlar" actions={<CardLink href="/alerts" />} bodyClassName="p-0">
             {firing.length ? (
               <ul className="divide-y divide-slate-100">
-                {firing.slice(0, 6).map((a) => (
-                  <li key={a.id} className="flex items-start gap-3 px-4 py-2.5">
-                    <StatusBadge value={a.severity} />
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm text-slate-800">{a.message}</div>
-                      <div className="mt-0.5 text-xs text-slate-500">
-                        {deviceName(a.device_id)}
-                        {a.interface ? ` · ${a.interface}` : ""} · {fmtRelative(a.last_seen)}
-                      </div>
+                {firing.slice(0, 8).map((a) => (
+                  <li key={a.id} className="px-4 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <StatusBadge value={a.severity} />
+                      <span className="text-xs text-slate-500">{fmtRelative(a.last_seen)}</span>
                     </div>
+                    <div className="mt-1.5 text-sm text-slate-800 [overflow-wrap:anywhere]">{a.message}</div>
                   </li>
                 ))}
               </ul>
             ) : (
-              <div className="flex items-center gap-2 px-4 py-6 text-sm text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" /> Ochiq ogohlantirish yo&apos;q
-              </div>
+              <p className="px-4 py-6 text-sm text-slate-500">Hozir hammasi joyida.</p>
             )}
           </Card>
         )}
 
         {/* Resource load */}
         {canDev && canMon && (
-          <Card title={<span className="flex items-center gap-2"><Cpu className="h-4 w-4 text-slate-400" /> Resurs yuklamasi</span>} subtitle="Oxirgi so'rov natijasi" bodyClassName="p-0">
+          <Card title="Resurs yuklamasi" subtitle="Oxirgi so'rov natijasi" bodyClassName="p-0">
             {load.length ? (
               <Table>
                 <thead>
@@ -356,34 +205,6 @@ export default function DashboardPage() {
           </Card>
         )}
 
-        {/* Down devices */}
-        {canDev && (
-          <Card title="Ishlamayotgan qurilmalar" subtitle="Oflayn yoki yetib bo'lmaydigan" actions={<CardLink href="/devices?status=UNREACHABLE" />} bodyClassName="p-0">
-            {down.length ? (
-              <Table>
-                <tbody>
-                  {down.slice(0, 7).map((d) => (
-                    <tr key={d.id}>
-                      <Td>
-                        <Link href={`/devices/${d.id}`} className="font-medium text-slate-900 hover:text-blue-600">
-                          {d.hostname}
-                        </Link>
-                        <div className="font-mono text-[11px] text-slate-500">{d.mgmt_ip}</div>
-                      </Td>
-                      <Td><StatusBadge value={d.status} /></Td>
-                      <Td className="whitespace-nowrap text-right text-xs text-slate-500">{fmtRelative(d.last_seen)}</Td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
-            ) : (
-              <div className="flex items-center gap-2 px-4 py-6 text-sm text-emerald-700">
-                <CheckCircle2 className="h-4 w-4" /> Barcha qurilmalar ishlamoqda
-              </div>
-            )}
-          </Card>
-        )}
-
         {/* Jobs */}
         {canJobs && (
           <Card
@@ -401,14 +222,14 @@ export default function DashboardPage() {
                         <Link href={`/jobs/${j.id}`} className="font-medium text-slate-900 hover:text-blue-600">
                           {j.name}
                         </Link>
-                        <div className="text-[11px] text-slate-500">{fmtRelative(j.created_at)}</div>
+                        <div className="text-xs text-slate-500">{fmtRelative(j.created_at)}</div>
                       </Td>
                       <Td><StatusBadge value={j.status} /></Td>
                       <Td className="w-28">
                         <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
                           <div className="h-full rounded-full bg-blue-600" style={{ width: `${j.progress}%` }} />
                         </div>
-                        <div className="mt-0.5 text-right text-[11px] tabular-nums text-slate-500">{j.progress}%</div>
+                        <div className="mt-0.5 text-right text-xs tabular-nums text-slate-500">{j.progress}%</div>
                       </Td>
                     </tr>
                   ))}
@@ -422,7 +243,7 @@ export default function DashboardPage() {
 
         {/* Audit trail */}
         {canAudit && (
-          <Card className="xl:col-span-3" title="Oxirgi amallar" subtitle="Audit jurnali — kim, qachon, nima qildi" actions={<CardLink href="/audit" />} bodyClassName="p-0">
+          <Card className="xl:col-span-2" title="Oxirgi amallar" subtitle="Kim, qachon, nima qildi" actions={<CardLink href="/audit" />} bodyClassName="p-0">
             {audit.data?.items.length ? (
               <Table>
                 <thead>

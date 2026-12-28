@@ -265,7 +265,8 @@ class DeviceConnector:
         self, device: Device, status: DeviceStatus, *, seen: bool = False
     ) -> None:
         async with UnitOfWork(self._db) as uow:
-            row = await uow.repo(DeviceRepository).get(device.id)
+            # Locked: the watch and a worker may see the same outage; only one reports it.
+            row = await uow.session.get(Device, device.id, with_for_update=True)
             if row is None or row.status is DeviceStatus.MAINTENANCE:
                 return
             previous = row.status

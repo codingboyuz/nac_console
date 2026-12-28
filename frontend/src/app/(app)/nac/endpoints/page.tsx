@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { Ban, CheckCircle2, Clock, Fingerprint, HelpCircle, ShieldAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Badge, Button, Card, Checkbox, Empty, ErrorBox, Field, Input, SearchInput, KV, Loading, Modal, PageHeader, Pagination, Select, StatStrip, StatusBadge, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Card, Checkbox, Empty, ErrorBox, Field, Input, SearchInput, KV, Loading, Modal, PageHeader, Pagination, Select, StatStrip, StatusBadge, Table, Td, Th, STATUS_TEXT } from "@/components/ui";
 import { useCounts } from "@/hooks/use-counts";
 import { useDeviceNames } from "@/hooks/use-devices";
 import { useCan } from "@/hooks/use-me";
@@ -56,7 +56,7 @@ export default function EndpointsPage() {
         ]}
       />
       <Card bodyClassName="p-0">
-        <div className="flex flex-wrap gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-2.5">
+        <div className="flex flex-wrap gap-2 max-sm:[&>*]:w-full max-sm:[&>*]:max-w-none border-b border-slate-200 bg-slate-50/60 px-3 py-2.5">
           <form onSubmit={search} className="flex gap-2">
             <SearchInput className="w-60 font-mono" placeholder="MAC manzil" value={mac} onChange={(e) => setMac(e.target.value)} />
             <Button type="submit" variant="secondary">Qidirish</Button>
@@ -64,7 +64,7 @@ export default function EndpointsPage() {
           <Select className="w-44" value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}>
             <option value="">Barcha holatlar</option>
             {STATUSES.map((s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>{STATUS_TEXT[s] ?? s}</option>
             ))}
           </Select>
         </div>

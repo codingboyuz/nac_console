@@ -14,12 +14,12 @@ import {
   MapPin,
   Plug,
   Route,
-  Server,
   SquareTerminal,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { PortPanel } from "@/components/port-panel";
 import { Alert, Badge, ErrorBox, Loading, statusToneOf, Tabs } from "@/components/ui";
 import { useCan } from "@/hooks/use-me";
 import { usePlatforms, vendorTone } from "@/hooks/use-platforms";
@@ -47,14 +47,6 @@ const STATUS_LABEL: Record<string, string> = {
   UNKNOWN: "Holati noma'lum",
 };
 
-const statusRing: Record<string, string> = {
-  green: "bg-emerald-50 text-emerald-600 ring-emerald-200",
-  red: "bg-red-50 text-red-600 ring-red-200",
-  amber: "bg-amber-50 text-amber-600 ring-amber-200",
-  violet: "bg-violet-50 text-violet-600 ring-violet-200",
-  sky: "bg-blue-50 text-blue-600 ring-blue-200",
-  slate: "bg-slate-50 text-slate-500 ring-slate-200",
-};
 const statusDot: Record<string, string> = {
   green: "bg-emerald-500",
   red: "bg-red-500",
@@ -67,11 +59,11 @@ const statusDot: Record<string, string> = {
 function Fact({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-slate-400 [&>svg]:h-3.5 [&>svg]:w-3.5">
+      <div className="flex items-center gap-1.5 text-xs text-slate-500 [&>svg]:h-3.5 [&>svg]:w-3.5">
         {icon}
         {label}
       </div>
-      <div className="mt-1 truncate text-sm font-medium text-slate-900">{children}</div>
+      <div className="mt-1 text-sm font-medium text-slate-900 [overflow-wrap:anywhere]">{children}</div>
     </div>
   );
 }
@@ -115,35 +107,33 @@ export default function DevicePage() {
         <ArrowLeft className="h-3.5 w-3.5" /> Qurilmalar ro&apos;yxati
       </Link>
 
-      <section className="mb-5 rounded-lg border border-slate-200 bg-white shadow-xs">
-        <div className="flex flex-wrap items-center gap-4 p-5">
-          <div className={cn("grid h-12 w-12 shrink-0 place-items-center rounded-xl ring-1 ring-inset", statusRing[tone])}>
-            <Server className="h-6 w-6" />
-          </div>
+      <section className="mb-5 rounded-lg border border-slate-200 bg-white">
+        <div className="flex flex-wrap items-center gap-4 px-4 py-4 sm:px-5">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-xl font-semibold tracking-tight text-slate-900">{device.hostname}</h1>
+              <h1 className="wide text-xl font-semibold text-slate-900 [overflow-wrap:anywhere] sm:text-2xl">{device.hostname}</h1>
               <Badge tone={vendorTone[device.vendor] ?? "slate"}>{device.vendor}</Badge>
               {device.family !== "UNKNOWN" && <Badge tone="violet">{device.family}</Badge>}
               {device.tags.map((t) => (
                 <Badge key={t}>{t}</Badge>
               ))}
             </div>
-            <div className="mt-1 flex items-center gap-2 text-sm">
-              <span className={cn("h-2 w-2 rounded-full", statusDot[tone], tone === "green" && "animate-pulse")} />
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+              <span className={cn("h-2 w-2 rounded-full", statusDot[tone])} />
               <span className="font-medium text-slate-700">{STATUS_LABEL[device.status] ?? device.status}</span>
-              <span className="text-slate-300">·</span>
               <span className="text-slate-500">{platformInfo?.label ?? device.platform}</span>
               {device.description && (
-                <>
-                  <span className="text-slate-300">·</span>
-                  <span className="truncate text-slate-500">{device.description}</span>
-                </>
+                <span className="basis-full text-slate-500">{device.description}</span>
               )}
             </div>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-slate-200 bg-slate-50/50 px-5 py-4 sm:grid-cols-3 lg:grid-cols-6">
+        <PortPanel
+          device={device}
+          className="mx-4 mb-4 sm:mx-5"
+          onPick={() => setTab("interfaces")}
+        />
+        <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-slate-200 px-4 py-4 sm:grid-cols-3 sm:px-5 lg:grid-cols-6">
           <Fact icon={<Plug />} label="Boshqaruv">
             <span className="font-mono">
               {device.mgmt_ip}

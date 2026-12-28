@@ -10,6 +10,8 @@ from app.domain.identity import RequestContext
 
 log = get_logger(__name__)
 _MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
+# A WebSocket ticket is requested on every page load and changes nothing.
+_SKIP_SUCCESS = {"/api/v1/auth/ws-ticket"}
 _SKIP_PREFIXES = ("/health", "/metrics", "/internal/", "/docs", "/redoc", "/openapi.json")
 
 
@@ -35,7 +37,12 @@ class AuditMiddleware:
         finally:
             method = scope.get("method", "GET")
             code = status["code"]
-            if not marker["audited"] and (method in _MUTATING or code in {401, 403}):
+            routine = path in _SKIP_SUCCESS and code < 400
+            if (
+                not marker["audited"]
+                and not routine
+                and (method in _MUTATING or code in {401, 403})
+            ):
                 await self._record(scope, method, path, code)
 
     @staticmethod

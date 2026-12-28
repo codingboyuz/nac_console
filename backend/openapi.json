@@ -20190,6 +20190,18 @@
             }
           },
           {
+            "description": "include the scheduler's polling jobs",
+            "in": "query",
+            "name": "routine",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "include the scheduler's polling jobs",
+              "title": "Routine",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "query",
             "name": "limit",
             "required": false,

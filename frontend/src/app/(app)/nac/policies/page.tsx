@@ -32,7 +32,7 @@ const ACTION_EXAMPLES: Record<string, unknown> = {
 const summarize = (o: Record<string, unknown>): string => {
   const t = String(o.type ?? "?");
   const rest = Object.entries(o)
-    .filter(([k]) => k !== "type" && k !== "conditions" && k !== "condition")
+    .filter(([k, v]) => v !== null && k !== "type" && k !== "conditions" && k !== "condition")
     .map(([k, v]) => `${k}=${Array.isArray(v) ? v.join(",") : String(v)}`)
     .join(" ");
   if (Array.isArray(o.conditions)) return `${t}(${(o.conditions as Record<string, unknown>[]).map(summarize).join(", ")})`;

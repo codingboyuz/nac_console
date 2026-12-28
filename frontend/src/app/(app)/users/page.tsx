@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Pencil, Plus, UserX, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, Card, Checkbox, Empty, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Card, Checkbox, Empty, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Table, Td, Th, ROLE_TEXT } from "@/components/ui";
 import { useCan, useMe } from "@/hooks/use-me";
 import { api, errorMessage } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
@@ -77,7 +77,7 @@ export default function UsersPage() {
                   </Td>
                   <Td>{u.full_name ?? "—"}</Td>
                   <Td className="text-xs">{u.email ?? "—"}</Td>
-                  <Td><Badge tone={u.role === "ADMIN" ? "red" : u.role === "NETWORK_ADMIN" ? "amber" : "sky"}>{u.role}</Badge></Td>
+                  <Td><Badge tone={u.role === "ADMIN" ? "red" : u.role === "NETWORK_ADMIN" ? "amber" : "sky"}>{ROLE_TEXT[u.role] ?? u.role}</Badge></Td>
                   <Td className="text-xs">{u.group_scope.length ? `${u.group_scope.length} guruh` : "hammasi"}</Td>
                   <Td>{u.is_active ? <Badge tone="green">faol</Badge> : <Badge>nofaol</Badge>}</Td>
                   <Td className="whitespace-nowrap text-xs">{fmtDate(u.last_login_at)}</Td>
@@ -146,7 +146,7 @@ function UserForm({ user, onClose }: { user: User | null; onClose: () => void })
         <Field label="Rol">
           <Select value={role} onChange={(e) => setRole(e.target.value as Role)}>
             {ROLES.map((r) => (
-              <option key={r}>{r}</option>
+              <option key={r} value={r}>{ROLE_TEXT[r] ?? r}</option>
             ))}
           </Select>
         </Field>

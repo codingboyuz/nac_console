@@ -80,6 +80,7 @@ async def list_jobs(
     paging: Paging,
     status_: Annotated[JobStatus | None, Query(alias="status")] = None,
     type_: Annotated[str | None, Query(alias="type", max_length=64)] = None,
+    routine: Annotated[bool, Query(description="include the scheduler's polling jobs")] = True,
 ) -> PageResponse[JobOut]:
     query = ListQuery(
         paging.limit,
@@ -87,7 +88,7 @@ async def list_jobs(
         paging.sort or "-created_at",
         {"status": status_, "type": type_},
     )
-    return page_of(await services.jobs.list(actor, query), JobOut)
+    return page_of(await services.jobs.list(actor, query, routine=routine), JobOut)
 
 
 @router.get("/{job_id}", response_model=JobDetailOut)

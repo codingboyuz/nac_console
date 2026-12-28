@@ -1,14 +1,19 @@
 "use client";
 
-import { Network } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Alert, Button, Field, Input } from "@/components/ui";
 
 function safeNext(v: string | null): string {
   // Only same-origin relative paths: blocks open redirects like //evil.test.
-  if (!v || !v.startsWith("/") || v.startsWith("//") || v.startsWith("/\\")) return "/";
-  return v;
+  // Parsed instead of prefix-checked, because browsers drop tabs and newlines ("/\t/evil.test").
+  if (!v?.startsWith("/")) return "/";
+  try {
+    const url = new URL(v, window.location.origin);
+    return url.origin === window.location.origin ? url.pathname + url.search + url.hash : "/";
+  } catch {
+    return "/";
+  }
 }
 
 export function LoginForm() {
@@ -48,11 +53,7 @@ export function LoginForm() {
   return (
     <form onSubmit={onSubmit} className="w-full max-w-sm space-y-5">
       <div className="mb-8">
-        <div className="mb-6 grid h-10 w-10 place-items-center rounded-lg bg-blue-600 text-white shadow-sm lg:hidden">
-          <Network className="h-5 w-5" />
-        </div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Tizimga kirish</h1>
-        <p className="mt-1.5 text-sm text-slate-500">Hisob ma&apos;lumotlaringizni kiriting</p>
+        <h1 className="wide text-2xl font-semibold text-slate-900">Tizimga kirish</h1>
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
       <Field label="Foydalanuvchi nomi">
@@ -64,7 +65,7 @@ export function LoginForm() {
       <Button type="submit" className="h-10 w-full" loading={loading}>
         Kirish
       </Button>
-      <p className="pt-2 text-center text-xs text-slate-400">Parolni unutdingizmi? Tizim administratoriga murojaat qiling.</p>
+      <p className="pt-2 text-center text-sm text-slate-500">Parolni unutdingizmi? Tizim administratoriga murojaat qiling.</p>
     </form>
   );
 }

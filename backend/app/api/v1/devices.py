@@ -95,6 +95,7 @@ async def delete_device(
     actor: Annotated[Principal, Depends(require(Permission.DEVICES_DELETE))],
 ) -> None:
     await services.devices.delete(actor, device_id)
+    await services.alerts.device_removed(device_id)
 
 
 @router.get("/{device_id}/host-keys", response_model=list[HostKeyOut], summary="Pinned SSH keys")

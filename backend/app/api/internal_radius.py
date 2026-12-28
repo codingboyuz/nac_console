@@ -37,6 +37,12 @@ def _mac(body: RlmRestBody) -> str:
         raise ValidationFailed("Calling-Station-Id must carry the client MAC") from exc
 
 
+def _octets(body: RlmRestBody, direction: str) -> int:
+    """The octet counters are 32 bits wide; Gigawords counts how often they wrapped (RFC 2869)."""
+    wraps = int(body.attr(f"Acct-{direction}-Gigawords") or 0)
+    return (wraps << 32) + int(body.attr(f"Acct-{direction}-Octets") or 0)
+
+
 @router.post("/radius/authorize", summary="FreeRADIUS rlm_rest authorize/post-auth callback")
 async def authorize(body: RlmRestBody, services: Services, ctx: Ctx) -> Response:
     is_eap = body.attr("EAP-Message") is not None or body.attr("auth_method") == "dot1x"
@@ -62,6 +68,9 @@ async def accounting(body: RlmRestBody, services: Services) -> None:
     status_type = body.attr("Acct-Status-Type") or "Interim-Update"
     nas_ip = body.attr("NAS-IP-Address")
     session_id = body.attr("Acct-Session-Id")
+    if nas_ip and status_type in {"Accounting-On", "Accounting-Off"}:  # about no client at all
+        await services.nac.nas_restarted(nas_ip)
+        return
     if not nas_ip or not session_id:
         raise ValidationFailed("NAS-IP-Address and Acct-Session-Id are required")
     await services.nac.accounting(
@@ -73,8 +82,8 @@ async def accounting(body: RlmRestBody, services: Services) -> None:
             nas_ip=nas_ip,
             nas_port_id=body.attr("NAS-Port-Id"),
             framed_ip=body.attr("Framed-IP-Address"),
-            input_octets=int(body.attr("Acct-Input-Octets") or 0),
-            output_octets=int(body.attr("Acct-Output-Octets") or 0),
+            input_octets=_octets(body, "Input"),
+            output_octets=_octets(body, "Output"),
             terminate_cause=body.attr("Acct-Terminate-Cause"),
         )
     )

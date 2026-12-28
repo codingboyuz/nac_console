@@ -53,8 +53,12 @@ class AlertDeliverer:
             channel = self.channels.get(delivery.channel)
             destination = (destinations.value if destinations else {}).get(delivery.channel, {})
             delivery.attempts += 1
+            over = delivery.event == "resolved"
             note = Notification(
-                alert.alert_type, alert.message, alert.severity, alert_message(alert)
+                f"{alert.alert_type} resolved" if over else alert.alert_type,
+                f"RESOLVED: {alert.message}" if over else alert.message,
+                alert.severity,
+                {**alert_message(alert), "state": "RESOLVED" if over else "FIRING"},
             )
             try:
                 if channel is None:

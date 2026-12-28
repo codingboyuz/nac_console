@@ -95,7 +95,7 @@ async def test_snmp_poll_rates_and_interface_down_alert(
     client: AsyncClient, app: Any, auth_headers: Any, channels: dict[str, RecordingChannel]
 ) -> None:
     headers = await auth_headers(Role.NETWORK_ADMIN)
-    with SnmpSimulator(huawei_switch_mib(0)) as sim:
+    with SnmpSimulator(huawei_switch_mib(0, port2=(1, 1))) as sim:
         snmp = await client.post(
             "/api/v1/credentials",
             json={"name": "snmp", "kind": "snmp_v2c", "community": sim.community},

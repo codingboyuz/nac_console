@@ -18,7 +18,7 @@ def _key(oid: str) -> OidKey:
     return tuple(int(x) for x in oid.strip(".").split("."))
 
 
-def huawei_switch_mib(sample: int = 0) -> dict[str, Any]:
+def huawei_switch_mib(sample: int = 0, *, port2: tuple[int, int] = (1, 2)) -> dict[str, Any]:
     """A small S-series view: system, 3 interfaces (64-bit counters), entity sensors."""
     base_in = 1_000_000 + sample * 125_000_000  # 1 Gbit/s over 1 s per sample step
     mib: dict[str, Any] = {
@@ -32,7 +32,7 @@ def huawei_switch_mib(sample: int = 0) -> dict[str, Any]:
     }
     interfaces = {
         6: ("GigabitEthernet0/0/1", 1, 1, 1000),
-        7: ("GigabitEthernet0/0/2", 1, 2, 1000),
+        7: ("GigabitEthernet0/0/2", *port2, 1000),  # (admin, oper): 1 up, 2 down
         30: ("XGigabitEthernet0/0/1", 1, 1, 10000),
     }
     for idx, (name, admin, oper, speed) in interfaces.items():

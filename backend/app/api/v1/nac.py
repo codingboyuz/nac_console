@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
@@ -145,7 +146,7 @@ async def simulate(body: SimulateIn, services: Services, actor: Read) -> Decisio
         auth_method=body.auth_method,
         user_groups=frozenset(body.user_groups),
         site=body.site,
-        now=body.at,
+        now=(body.at or datetime.now(UTC)).astimezone(services.settings.local_zone),
         registered=(
             body.registered if body.registered is not None else bool(known and known.registered)
         ),

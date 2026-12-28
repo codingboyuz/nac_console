@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { AlertOctagon, AlertTriangle, BellRing, Check, CheckCheck, CheckCircle2, ListChecks, Plus, Radio } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, Card, Checkbox, Empty, ErrorBox, Field, Input, Loading, Modal, PageHeader, Pagination, Select, StatStrip, StatusBadge, Table, Tabs, Td, Th } from "@/components/ui";
+import { Badge, Button, Card, Checkbox, Empty, ErrorBox, Field, Input, Loading, Modal, PageHeader, Pagination, Select, StatStrip, StatusBadge, Table, Tabs, Td, Th, STATUS_TEXT } from "@/components/ui";
 import { useCounts } from "@/hooks/use-counts";
 import { useDeviceNames } from "@/hooks/use-devices";
 import { useCan } from "@/hooks/use-me";
@@ -80,14 +80,14 @@ function AlertList() {
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-2.5">
         <Select className="w-44" value={state} onChange={(e) => { setState(e.target.value); setOffset(0); }}>
           <option value="">Barcha holatlar</option>
-          <option value="FIRING">FIRING</option>
-          <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
-          <option value="RESOLVED">RESOLVED</option>
+          <option value="FIRING">{STATUS_TEXT.FIRING}</option>
+          <option value="ACKNOWLEDGED">{STATUS_TEXT.ACKNOWLEDGED}</option>
+          <option value="RESOLVED">{STATUS_TEXT.RESOLVED}</option>
         </Select>
-        <Select className="w-40" value={severity} onChange={(e) => { setSeverity(e.target.value); setOffset(0); }}>
+        <Select className="w-44" value={severity} onChange={(e) => { setSeverity(e.target.value); setOffset(0); }}>
           <option value="">Barcha darajalar</option>
           {SEVERITIES.map((s) => (
-            <option key={s}>{s}</option>
+            <option key={s} value={s}>{STATUS_TEXT[s.toUpperCase()] ?? s}</option>
           ))}
         </Select>
         {live && (

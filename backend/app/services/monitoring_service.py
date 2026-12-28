@@ -31,6 +31,9 @@ from app.services.connection_service import DeviceConnector
 from app.services.device_service import DeviceService
 
 _LAST = "metrics:if:{}:{}"
+MAX_POINTS = 1000  # what a chart can show; longer histories are averaged down to it
+MAX_ROWS = 100_000
+LATEST_WINDOW = timedelta(minutes=15)
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +41,39 @@ class Sample:
     metric: str
     value: float | None
     interface: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Point:
+    ts: datetime
+    value: float | None
+    interface: str | None
+
+
+@dataclass(slots=True)
+class Ports:
+    """What a poll learned about ports besides the samples."""
+
+    disabled: list[str]  # shut by an administrator
+    went_down: set[str]  # had a link until this poll
+
+
+def thin_out(points: list[Point], limit: int = MAX_POINTS) -> list[Point]:
+    """Average neighbours so that a long range keeps its shape and its newest values."""
+    if len(points) <= limit:
+        return points
+    start, span = points[0].ts, (points[-1].ts - points[0].ts).total_seconds() or 1.0
+    ports = len({p.interface for p in points})
+    slots = max(1, limit // ports)
+    buckets: dict[tuple[str | None, int], list[Point]] = {}
+    for p in points:
+        slot = min(slots - 1, int((p.ts - start).total_seconds() / span * slots))
+        buckets.setdefault((p.interface, slot), []).append(p)
+    out = []
+    for (interface, _), group in buckets.items():
+        values = [p.value for p in group if p.value is not None]
+        out.append(Point(group[-1].ts, sum(values) / len(values) if values else None, interface))
+    return sorted(out, key=lambda p: p.ts)
 
 
 def _snmp_poll(scope: str) -> Any:
@@ -77,15 +113,15 @@ class MonitoringService:
         self, principal: Principal | None, device: Device, scope: str = "all"
     ) -> list[Sample]:
         if device.snmp_credential_id is not None:
-            samples = await self._poll_snmp(principal, device, scope)
+            samples, ports = await self._poll_snmp(principal, device, scope)
         else:
-            samples = await self._poll_cli(principal, device, scope)
-        await self._store(device, samples)
+            samples, ports = await self._poll_cli(principal, device, scope)
+        await self._store(device, samples, ports)
         return samples
 
     async def _poll_snmp(
         self, principal: Principal | None, device: Device, scope: str
-    ) -> list[Sample]:
+    ) -> tuple[list[Sample], Ports]:
         data = await self._connector.run_snmp(device, _snmp_poll(scope), principal)
         samples: list[Sample] = [Sample("uptime", data["system"].uptime_seconds)]
         entity = data.get("entity")
@@ -94,9 +130,12 @@ class MonitoringService:
             samples += [Sample("temperature", t) for t in entity.temperatures_c[:1]]
             samples += [Sample("fan_ok", float(ok), idx) for idx, ok in entity.fans_ok.items()]
             samples += [Sample("power_ok", float(ok), idx) for idx, ok in entity.power_ok.items()]
-        await self._sync_ports(device, data.get("interfaces", []))
+        polled = data.get("interfaces", [])
+        ports = Ports(
+            [i.name for i in polled if i.admin_up is False], await self._sync_ports(device, polled)
+        )
         now = time.time()
-        for iface in data.get("interfaces", []):
+        for iface in polled:
             if iface.admin_up:
                 samples.append(Sample("if_oper", 1.0 if iface.oper_up else 0.0, iface.name))
             key = _LAST.format(device.id, iface.if_index)
@@ -125,12 +164,14 @@ class MonitoringService:
             if iface.speed_mbps and rates.in_bps is not None and rates.out_bps is not None:
                 util = max(rates.in_bps, rates.out_bps) / (iface.speed_mbps * 1_000_000) * 100
                 samples.append(Sample("if_util_pct", round(util, 2), iface.name))
-        return samples
+        return samples, ports
 
-    async def _sync_ports(self, device: Device, polled: list[InterfaceSample]) -> None:
-        """Keep the stored port states current, so the port table does not wait for a re-read."""
+    async def _sync_ports(self, device: Device, polled: list[InterfaceSample]) -> set[str]:
+        """Keep the stored port states current, so the port table does not wait for a re-read.
+        Returns the ports that lost their link since the last look."""
         states = {i.name: (i.admin_up, i.oper_up) for i in polled}
         changed: list[str] = []
+        went_down: set[str] = set()
         async with UnitOfWork(self._db) as uow:
             rows = await uow.session.scalars(
                 select(Interface).where(Interface.device_id == device.id)
@@ -138,6 +179,8 @@ class MonitoringService:
             for row in rows:
                 state = states.get(row.name)
                 if state is not None and state != (row.admin_up, row.oper_up):
+                    if row.oper_up and not state[1]:
+                        went_down.add(row.name)
                     row.admin_up, row.oper_up = state
                     changed.append(row.name)
             if changed:
@@ -146,10 +189,11 @@ class MonitoringService:
             await self._events.emit(
                 "interfaces_changed", device_id=str(device.id), interfaces=changed
             )
+        return went_down
 
     async def _poll_cli(
         self, principal: Principal | None, device: Device, scope: str
-    ) -> list[Sample]:
+    ) -> tuple[list[Sample], Ports]:
         adapter = adapter_of(device)
         queries: list[Q] = []
         if scope in {"cpu", "all"}:
@@ -163,6 +207,7 @@ class MonitoringService:
         outputs = await self._collection.run(device, run, principal)
         parsers = adapter.parsers
         samples: list[Sample] = []
+        ports = Ports([], set())
         if Q.CPU in outputs:
             samples.append(Sample("cpu", parsers.parse_cpu_usage(outputs[Q.CPU]).current_percent))
         if Q.MEMORY in outputs:
@@ -170,15 +215,17 @@ class MonitoringService:
                 Sample("memory", parsers.parse_memory_usage(outputs[Q.MEMORY]).used_percent)
             )
         for row in parsers.parse_interface_brief(outputs.get(Q.INTERFACES_BRIEF, "")):
-            if not row.admin_down:
+            if row.admin_down:
+                ports.disabled.append(row.name)
+            else:
                 samples.append(Sample("if_oper", 1.0 if row.phy == "up" else 0.0, row.name))
             if row.in_util is not None and row.out_util is not None:
                 samples.append(Sample("if_util_pct", max(row.in_util, row.out_util), row.name))
             if row.in_errors is not None:
                 samples.append(Sample("if_in_errors_total", float(row.in_errors), row.name))
-        return samples
+        return samples, ports
 
-    async def _store(self, device: Device, samples: list[Sample]) -> None:
+    async def _store(self, device: Device, samples: list[Sample], ports: Ports) -> None:
         now = datetime.now(UTC)
         rows = [
             MetricSample(
@@ -190,6 +237,8 @@ class MonitoringService:
         async with UnitOfWork(self._db) as uow:
             uow.session.add_all(rows)
             await uow.commit()
+        rules = await self._alerts.rules(enabled_only=True)
+        await self._alerts.ports_disabled(device, ports.disabled)
         for s in samples:
             await self._events.publish(
                 MONITORING_CHANNEL,
@@ -202,7 +251,14 @@ class MonitoringService:
                     "timestamp": now.isoformat(),
                 },
             )
-            await self._alerts.process_sample(device, s.metric, s.value, s.interface)
+            await self._alerts.process_sample(
+                device,
+                s.metric,
+                s.value,
+                s.interface,
+                rules=rules,
+                went_down=s.interface in ports.went_down,
+            )
 
     async def history(
         self,
@@ -213,10 +269,9 @@ class MonitoringService:
         since: datetime,
         until: datetime | None = None,
         interface: str | None = None,
-        limit: int = 5000,
-    ) -> list[MetricSample]:
+    ) -> list[Point]:
         await self._devices.get(principal, device_id)
-        stmt = select(MetricSample).where(
+        stmt = select(MetricSample.ts, MetricSample.value, MetricSample.interface).where(
             MetricSample.device_id == device_id,
             MetricSample.metric == metric,
             MetricSample.ts >= since,
@@ -225,11 +280,14 @@ class MonitoringService:
         if interface:
             stmt = stmt.where(MetricSample.interface == interface)
         async with UnitOfWork(self._db) as uow:
-            return list(
-                (await uow.session.scalars(stmt.order_by(MetricSample.ts).limit(limit))).all()
-            )
+            rows = (
+                await uow.session.execute(stmt.order_by(MetricSample.ts.desc()).limit(MAX_ROWS))
+            ).all()
+        return thin_out([Point(*r) for r in reversed(rows)])
 
     async def latest(self, principal: Principal, device_id: uuid.UUID) -> dict[str, float | None]:
+        """Newest value of every metric: CPU and ports are polled at different moments, so the
+        last poll alone would show only one of them."""
         await self._devices.get(principal, device_id)
         async with UnitOfWork(self._db) as uow:
             newest = await uow.session.scalar(
@@ -237,10 +295,18 @@ class MonitoringService:
             )
             if newest is None:
                 return {}
-            rows = await uow.session.scalars(
-                select(MetricSample).where(
-                    MetricSample.device_id == device_id, MetricSample.ts == newest
+            last = (
+                select(MetricSample.metric, func.max(MetricSample.ts).label("ts"))
+                .where(
+                    MetricSample.device_id == device_id, MetricSample.ts > newest - LATEST_WINDOW
                 )
+                .group_by(MetricSample.metric)
+                .subquery()
+            )
+            rows = await uow.session.scalars(
+                select(MetricSample)
+                .join(last, (MetricSample.metric == last.c.metric) & (MetricSample.ts == last.c.ts))
+                .where(MetricSample.device_id == device_id)
             )
             return {
                 f"{r.metric}{':' + r.interface if r.interface else ''}": r.value for r in rows.all()

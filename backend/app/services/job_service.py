@@ -6,17 +6,18 @@ import asyncio
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import ValidationError
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select
 
 from app.core.database import Database
 from app.core.exceptions import Conflict, Forbidden, NotFound, ValidationFailed
 from app.core.rbac import Role
 from app.domain.identity import Principal, RequestContext
-from app.domain.jobs import JobStatus
+from app.domain.jobs import JobQueue, JobStatus
 from app.models.job import Job, JobDeviceResult
 from app.repositories.base import ListQuery, Page, Repository
 from app.repositories.uow import UnitOfWork
@@ -159,14 +160,17 @@ class JobService:
         async with UnitOfWork(self._db) as uow:
             uow.repo(JobRepository).add(job)
             await uow.commit()
-        await self._audit.record(
-            operation=f"job.submit:{req.type}",
-            success=True,
-            principal=principal,
-            ctx=ctx,
-            reason=req.reason,
-            result_summary=f"job {job.id} targets={len(targets)} dry_run={req.dry_run}",
-        )
+        # Scheduled polls run every few seconds; auditing them would bury what people did.
+        routine = principal.is_service_account and job_type.queue is JobQueue.POLLING
+        if not routine:
+            await self._audit.record(
+                operation=f"job.submit:{req.type}",
+                success=True,
+                principal=principal,
+                ctx=ctx,
+                reason=req.reason,
+                result_summary=f"job {job.id} targets={len(targets)} dry_run={req.dry_run}",
+            )
         task_id = await self.dispatcher(job)
         if task_id:
             async with UnitOfWork(self._db) as uow:
@@ -212,10 +216,30 @@ class JobService:
         token = await self._redis.get(CONFIRM_KEY.format(job.id))
         return str(token) if token else None
 
-    async def list(self, principal: Principal, query: ListQuery) -> Page[Job]:
+    async def purge(self, keep_days: int, now: datetime | None = None) -> int:
+        """Delete finished jobs: routine polls after a day, everything else after ``keep_days``."""
+        now = now or datetime.now(UTC)
+        old = Job.completed_at.is_not(None) & or_(
+            (Job.queue == JobQueue.POLLING.value) & (Job.completed_at < now - timedelta(days=1)),
+            Job.completed_at < now - timedelta(days=keep_days),
+        )
+        async with UnitOfWork(self._db) as uow:
+            await uow.session.execute(
+                delete(JobDeviceResult).where(JobDeviceResult.job_id.in_(select(Job.id).where(old)))
+            )
+            result = await uow.session.execute(delete(Job).where(old))
+            await uow.commit()
+        return int(result.rowcount)  # type: ignore[attr-defined]
+
+    async def list(
+        self, principal: Principal, query: ListQuery, *, routine: bool = True
+    ) -> Page[Job]:
+        """``routine=False`` leaves out the polls that the scheduler runs all the time."""
         async with UnitOfWork(self._db) as uow:
             repo = uow.repo(JobRepository)
             stmt = repo.base_query()
+            if not routine:
+                stmt = stmt.where(Job.queue != JobQueue.POLLING.value)
             if not (principal.at_least(Role.NETWORK_ADMIN) or principal.role is Role.AUDITOR):
                 stmt = stmt.where(Job.created_by == principal.user_id)
             return await repo.list(query, stmt)
