@@ -311,7 +311,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/backups/storage/run": {
+    "/api/v1/backups/storage/copy": {
         parameters: {
             query?: never;
             header?: never;
@@ -321,7 +321,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Copy to the external storage now */
-        post: operations["storage_run_api_v1_backups_storage_run_post"];
+        post: operations["storage_run_api_v1_backups_storage_copy_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7926,7 +7926,7 @@ export interface operations {
             };
         };
     };
-    storage_run_api_v1_backups_storage_run_post: {
+    storage_run_api_v1_backups_storage_copy_post: {
         parameters: {
             query?: never;
             header?: never;

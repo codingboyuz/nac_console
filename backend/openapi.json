@@ -13271,9 +13271,9 @@
         ]
       }
     },
-    "/api/v1/backups/storage/run": {
+    "/api/v1/backups/storage/copy": {
       "post": {
-        "operationId": "storage_run_api_v1_backups_storage_run_post",
+        "operationId": "storage_run_api_v1_backups_storage_copy_post",
         "responses": {
           "200": {
             "content": {

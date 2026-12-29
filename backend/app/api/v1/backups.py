@@ -99,7 +99,7 @@ async def storage(services: Services, _: CanRead) -> StorageOut:
     return await _storage(services)
 
 
-@router.post("/storage/run", response_model=StorageOut, summary="Copy to the external storage now")
+@router.post("/storage/copy", response_model=StorageOut, summary="Copy to the external storage now")
 async def storage_run(
     services: Services, _: Annotated[Principal, Depends(require(Permission.SETTINGS_WRITE))]
 ) -> StorageOut:

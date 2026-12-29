@@ -176,7 +176,7 @@ async def test_backups_are_copied_once(
     settings.backup_sftp_password = SecretStr("sftp-pass")
 
     async def run() -> dict[str, Any]:
-        resp = await client.post(f"{API}/backups/storage/run", headers=admin)
+        resp = await client.post(f"{API}/backups/storage/copy", headers=admin)
         assert resp.status_code == 200, resp.text
         assert "sftp-pass" not in resp.text
         body: dict[str, Any] = resp.json()

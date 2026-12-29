@@ -15,7 +15,7 @@ export function BackupStorageCard() {
   const can = useCan();
   const { data } = useQuery({ queryKey: ["backup-storage"], queryFn: () => api.get<BackupStorage>("/backups/storage"), refetchInterval: 60_000 });
   const run = useMutation({
-    mutationFn: () => api.post<BackupStorage>("/backups/storage/run"),
+    mutationFn: () => api.post<BackupStorage>("/backups/storage/copy"),
     onSuccess: (next) => {
       qc.setQueryData(["backup-storage"], next);
       if (next.ok) toast.success("Nusxalar tashqi serverga yozildi");
