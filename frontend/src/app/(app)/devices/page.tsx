@@ -17,7 +17,12 @@ import type { Device, Page } from "@/lib/types";
 
 const LIMIT = 50;
 
+/** Starts over for each new address: the header search may be used while this page is open. */
 export default function DevicesPage() {
+  return <DeviceList key={useSearchParams().toString()} />;
+}
+
+function DeviceList() {
   const params = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
   const [status, setStatus] = useState(params.get("status") ?? "");

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import smtplib
 from typing import Any
@@ -327,3 +328,17 @@ async def test_email_channel(monkeypatch: pytest.MonkeyPatch) -> None:
         await EmailChannel(settings).send(NOTE, {})
     with pytest.raises(ChannelError, match="not configured"):
         await EmailChannel(make_settings()).send(NOTE, {"to": ["a@example.test"]})
+
+
+async def test_simultaneous_reads_do_not_store_the_same_rows_twice(
+    app: Any, client: AsyncClient, auth_headers: Any, lab: FakeLab
+) -> None:
+    if app.state.db.engine.dialect.name != "postgresql":
+        pytest.skip("SQLite shares one connection, so there is nothing to wait for")
+    headers = await auth_headers(Role.NETWORK_ADMIN)
+    dev = await _device(client, headers)
+    await client.get(f"/api/v1/devices/{dev}/vlans", headers=headers)  # stores the first rows
+    reads = [client.get(f"/api/v1/devices/{dev}/vlans", headers=headers) for _ in range(6)]
+    macs = [client.post(f"/api/v1/mac-addresses/collect/{dev}", headers=headers) for _ in range(4)]
+    answers = await asyncio.gather(*reads, *macs)
+    assert {r.status_code for r in answers} == {200}

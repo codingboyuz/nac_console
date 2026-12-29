@@ -14,7 +14,12 @@ import { fmtRelative } from "@/lib/format";
 import { P } from "@/lib/perms";
 import type { Arp, MacEntry, MacLocation } from "@/lib/types";
 
+/** Starts over for each new address: the header search may be used while this page is open. */
 export default function MacPage() {
+  return <MacArpSearch key={useSearchParams().toString()} />;
+}
+
+function MacArpSearch() {
   const [tab, setTab] = useState<"mac" | "arp">("mac");
   return (
     <>

@@ -93,7 +93,7 @@ export default function DevicePage() {
   const tabs: { id: TabId; label: ReactNode; show: boolean }[] = [
     { id: "overview", label: label(<Info />, "Umumiy"), show: true },
     { id: "interfaces", label: label(<Cable />, "Interfeyslar"), show: true },
-    { id: "vlans", label: label(<Layers />, "VLAN"), show: true },
+    { id: "vlans", label: label(<Layers />, "VLAN"), show: can(P.DEVICE_SHOW) },
     { id: "terminal", label: label(<SquareTerminal />, "Terminal"), show: can(P.DEVICE_SHOW) },
     { id: "backups", label: label(<Archive />, "Backup / Drift"), show: can(P.BACKUPS_READ) },
     { id: "monitoring", label: label(<Activity />, "Monitoring"), show: can(P.MONITORING_READ) },

@@ -145,6 +145,7 @@ class CollectionService:
         now = datetime.now(UTC)
         async with UnitOfWork(self._db) as uow:
             s = uow.session
+            await _take_turn(uow, device.id)
             current = {
                 (r.mac, r.vlan): r
                 for r in (await s.scalars(select(MacEntry).where(MacEntry.device_id == device.id)))
@@ -227,9 +228,17 @@ class CollectionService:
     async def _replace(self, model: type[Any], device_id: uuid.UUID, rows: list[Any]) -> None:
         """Replace the device's snapshot rows atomically (dedupe by natural key first)."""
         async with UnitOfWork(self._db) as uow:
+            await _take_turn(uow, device_id)
             await uow.session.execute(delete(model).where(model.device_id == device_id))
             uow.session.add_all(_dedupe(rows, _natural_key(model)))
             await uow.commit()
+
+
+async def _take_turn(uow: UnitOfWork, device_id: uuid.UUID) -> None:
+    """One snapshot of a device at a time: two readers would both insert the same rows."""
+    await uow.session.execute(
+        select(Device.id).where(Device.id == device_id).with_for_update(key_share=True)
+    )
 
 
 def _natural_key(model: type[Any]) -> Callable[[Any], tuple[Any, ...]]:
