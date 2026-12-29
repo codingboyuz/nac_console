@@ -101,6 +101,12 @@ groups (out-of-scope objects return 404).
 - The SFTP host key must match `BACKUP_SFTP_FINGERPRINT`; before that neither the password nor a file
   is sent. Files have secrets masked unless `BACKUP_EXPORT_SECRETS=true`.
 
+## Guest page
+- `/guest` needs no account: 10 tries a minute per address, one message for every wrong code, codes
+  of 40 bits stored as SHA-256. A code admits only the unknown device that owns the address the
+  request came from; blocked devices stay blocked. Whoever can forge the address of another unknown
+  device in the isolation VLAN can only admit that device, using up a valid code.
+
 ## NAC fail-open vs fail-closed
 
 If the policy engine cannot decide (database outage, internal error) the backend answers

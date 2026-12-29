@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 export function proxy(request: NextRequest) {
   const signedIn = request.cookies.has("nac_rt");
   const { pathname, search } = request.nextUrl;
+  if (pathname === "/guest") return NextResponse.next(); // guests have no account
   if (pathname === "/login") {
     return signedIn ? NextResponse.redirect(new URL("/", request.url)) : NextResponse.next();
   }

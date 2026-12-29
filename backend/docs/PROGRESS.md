@@ -359,6 +359,10 @@ Re-read at the start of every session.
 - `/reports/{kind}`: six tables limited to the scope of the user; CSV and print in the console.
 - `backup_export`: SFTP copies every 5 minutes (`BACKUP_SFTP_*`), host key pinned.
 
+### Phase 23 - Guests
+- Codes (`guest_vouchers`, only the hash is kept), public page `/guest`, `endpoints.guest_until`;
+  the sync leader takes guests out of NAC when their time is over.
+
 ## Open issues
 - Docker / compose cannot be executed on the build host (no Docker). See ASSUMPTIONS A1.
 - A real Celery worker against a real Redis broker was not run on the build host (no Redis); the task runs eagerly in tests.

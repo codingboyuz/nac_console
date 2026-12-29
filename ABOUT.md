@@ -40,6 +40,8 @@ o'zi almashtiradi, buning uchun RADIUS shart emas. Avtomatik qoidalar, izolyatsi
 **Switch portlar.** Switch'larni guruhlash va har portda nima turganini ko'rish: Windows, Linux, telefon, printer,
 kamera yoki "?" (hali aniqlanmagan). Tur MAC, DHCP so'rovi va ochiq portlarga qarab aniqlanadi.
 
+**Mehmonlar.** Vaqtli kod: mehmon uni `/guest` sahifasida yozadi, muddat tugasa kirish o'zi yopiladi.
+
 **Tarmoq xaritasi.** Switch'lar bir-biriga qaysi port orqali ulangani LLDP va CDP'dan o'zi chiziladi.
 
 **Hisobotlar.** Uzilishlar, o'zgarishlar, portlar bandligi va boshqalar, CSV va PDF. Switch backuplari boshqa

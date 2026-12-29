@@ -692,7 +692,23 @@ Huawei'da: `dhcp select relay`, `dhcp relay server-ip 192.0.2.5`, `dhcp relay se
 
 ---
 
-### 7.6 Panelga Active Directory / LDAP bilan kirish (ixtiyoriy)
+### 7.6 Mehmonlar uchun kirish
+
+Ishlashi uchun kerak:
+
+1. Switch'da NAC yoqilgan va **izolyatsiya VLAN** berilgan (7.5). Yangi qurilma avval shu VLAN'ga tushadi.
+2. Izolyatsiya VLAN'idan faqat DHCP, DNS va NAC Console'ga (TCP 80) yo'l ochiq bo'lsin. Orada NAT bo'lmasin:
+   dastur mehmon qurilmasini IP manzilidan taniydi.
+3. Dastur mehmonning IP'sini bilishi kerak: izolyatsiya VLAN'ining gateway'i shu dasturga qo'shilgan L3 switch bo'lsin,
+   yoki 7.5 dagi kabi DHCP so'rovining nusxasi NAC Console'ga yuborilsin (`ip helper-address`).
+4. Mehmon VLAN'i internetga chiqsin, ichki tarmoqqa esa yo'l bo'lmasin (router yoki firewall'da).
+
+**Mehmonlar → Kod yaratish**. Mehmon `http://SERVER_IP/guest` ni ochib kodni yozadi. Sahifa telefonda o'zi ochilib chiqmaydi:
+manzilni kod bilan birga bering yoki uni QR qilib devorga yopishtiring. Vaqt tugasa, qurilma o'zi izolyatsiyaga qaytadi.
+
+---
+
+### 7.7 Panelga Active Directory / LDAP bilan kirish (ixtiyoriy)
 
 `backend/.env` ga yozing (qiymatlar namuna):
 

@@ -163,7 +163,7 @@ function LdapCard() {
           ))}
         </div>
       ) : (
-        <p className="text-sm text-slate-600">Ulanmagan. Yoqish uchun serverdagi <span className="font-mono text-xs">.env</span> faylida LDAP_URL va boshqa LDAP_ qatorlarini to&apos;ldiring (INSTALL.md, 7.6-bo&apos;lim).</p>
+        <p className="text-sm text-slate-600">Ulanmagan. Yoqish uchun serverdagi <span className="font-mono text-xs">.env</span> faylida LDAP_URL va boshqa LDAP_ qatorlarini to&apos;ldiring (INSTALL.md, 7.7-bo&apos;lim).</p>
       )}
     </Card>
   );

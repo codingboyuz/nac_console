@@ -308,13 +308,14 @@ class NacDeviceService:
     # --- adding to NAC ---------------------------------------------------------------------------
     async def add(
         self,
-        principal: Principal,
+        principal: Principal | None,
         ctx: RequestContext,
         macs: list[str],
         vlan: int,
         *,
         endpoint_group: str | None = None,
         description: str | None = None,
+        guest_until: datetime | None = None,
     ) -> AddResult:
         try:
             wanted = sorted({normalize_mac(m) for m in macs})
@@ -348,13 +349,14 @@ class NacDeviceService:
                     apply_profile(row, profile(await self._signals(mac)))
                 candidate = candidates.get(mac)
                 _enroll(row, candidate, vlan, endpoint_group, description)
+                row.guest_until = guest_until  # added by an operator, a guest becomes permanent
                 if candidate is not None:
                     await s.delete(candidate)
                 switches.add(row.switch_id)
                 added.append(mac)
             await uow.commit()
         await self._audit.record(
-            operation="nac.device.add",
+            operation="nac.guest.enter" if guest_until else "nac.device.add",
             success=bool(added),
             principal=principal,
             ctx=ctx,
@@ -381,12 +383,7 @@ class NacDeviceService:
             if row.status is EndpointStatus.BLOCKED:
                 raise Conflict("unblock the device before removing it from NAC")
             switch = await uow.session.get(Device, row.switch_id) if row.switch_id else None
-            if row.source is EndpointSource.MANUAL:
-                await uow.session.delete(row)
-            else:  # RADIUS knows it as well and keeps its history
-                row.registered, row.assigned_vlan = False, None
-                row.status, row.endpoint_group = EndpointStatus.UNKNOWN, None
-                row.enforce_state = row.enforce_message = None
+            await _release(uow.session, row)
             await uow.commit()
         await self._audit.record(
             operation="nac.device.remove",
@@ -399,6 +396,43 @@ class NacDeviceService:
             await self.observe(switch)
             await self.kick([switch.id])
         await self._changed()
+
+    async def expire_guests(self) -> int:
+        """Guests whose time is over are new, unknown devices again."""
+        async with UnitOfWork(self._db) as uow:
+            s = uow.session
+            rows = list(
+                await s.scalars(
+                    select(Endpoint)
+                    .where(Endpoint.guest_until <= datetime.now(UTC))
+                    .with_for_update(skip_locked=True)
+                )
+            )
+            if not rows:
+                return 0
+            macs = [r.mac for r in rows]
+            switches = list(
+                await s.scalars(
+                    select(Device).where(Device.id.in_({r.switch_id for r in rows if r.switch_id}))
+                )
+            )
+            for row in rows:
+                if row.status is EndpointStatus.BLOCKED:
+                    row.guest_until = None  # stays blocked, whoever it was
+                else:
+                    await _release(s, row)
+            await uow.commit()
+        await self._audit.record(
+            operation="nac.guest.expired",
+            success=True,
+            ctx=RequestContext.system("nac"),
+            result_summary=f"{', '.join(macs[:5])} ({len(macs)})",
+        )
+        for switch in switches:
+            await self.observe(switch)
+        await self.kick(d.id for d in switches)
+        await self._changed()
+        return len(macs)
 
     # --- automatic rules -----------------------------------------------------------------------
     async def rules(self) -> list[NacRule]:
@@ -559,6 +593,17 @@ def apply_profile(row: Endpoint | NacCandidate, result: Profile) -> None:
     row.device_type = result.device_type or row.device_type
     row.os = result.os or row.os
     row.profile_reasons = result.reasons
+
+
+async def _release(s: AsyncSession, row: Endpoint) -> None:
+    if row.source is EndpointSource.MANUAL:
+        await s.delete(row)
+        return
+    # RADIUS knows it as well and keeps its history
+    row.registered, row.assigned_vlan = False, None
+    row.status, row.endpoint_group = EndpointStatus.UNKNOWN, None
+    row.enforce_state = row.enforce_message = None
+    row.guest_until = None
 
 
 def _enroll(

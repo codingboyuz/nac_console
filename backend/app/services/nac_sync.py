@@ -45,6 +45,7 @@ TICK = 1.0
 # After a link comes up a switch port may listen for 30 s before the device is seen (STP).
 FOLLOW_UP = (6.0, 20.0, 36.0)
 ADDRESSES_EVERY = 300.0
+GUESTS_EVERY = 30.0
 _SLOW = (Q.ARP, Q.DHCP_BINDINGS, Q.LLDP, Q.CDP)  # read less often than the MAC table
 LONGEST_PAUSE = 600.0
 DHCP_PER_SECOND = 100
@@ -85,6 +86,7 @@ class NacSyncService:
         self._transport: asyncio.DatagramTransport | None = None
         self._dhcp_tasks: set[asyncio.Task[None]] = set()
         self._dhcp_window = (0, 0)
+        self._guests_at = 0.0
 
     # --- lifecycle ---------------------------------------------------------------------------
     async def start(self) -> None:
@@ -123,6 +125,9 @@ class NacSyncService:
         while True:
             try:
                 if await self._is_leader():
+                    if time.monotonic() >= self._guests_at:
+                        self._guests_at = time.monotonic() + GUESTS_EVERY
+                        await self._devices.expire_guests()
                     await self.round()
             except Exception as exc:  # must outlive a database or Redis restart
                 log.warning("nac_sync_round_failed", error=type(exc).__name__)

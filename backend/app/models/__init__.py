@@ -24,6 +24,7 @@ from app.models.monitoring import (
 )
 from app.models.nac import (
     Endpoint,
+    GuestVoucher,
     NacCandidate,
     NacPolicy,
     NacPolicyVersion,
@@ -60,6 +61,7 @@ __all__ = [
     "DiscoveredDevice",
     "DiscoveryRun",
     "Endpoint",
+    "GuestVoucher",
     "Interface",
     "Job",
     "JobDeviceResult",

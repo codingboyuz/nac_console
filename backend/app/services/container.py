@@ -33,6 +33,7 @@ from app.services.connection_service import DeviceConnector
 from app.services.credential_service import CredentialService
 from app.services.device_service import DeviceService
 from app.services.discovery_service import DiscoveryService
+from app.services.guest_service import GuestService
 from app.services.interface_service import InterfaceService
 from app.services.job_runner import JobRunner
 from app.services.job_service import InlineDispatcher, JobService, celery_dispatcher
@@ -116,6 +117,7 @@ class ServiceContainer:
     topology: TopologyService
     ldap: LdapDirectory
     reports: ReportService
+    guests: GuestService
     backup_export: BackupExporter
     inline_dispatcher: InlineDispatcher | None = None
 
@@ -221,6 +223,7 @@ class ServiceContainer:
             topology=topology,
             ldap=ldap,
             reports=ReportService(db),
+            guests=GuestService(db, audit, nac_devices),
             backup_export=BackupExporter(settings, db, redis, vault),
             switch_ports=SwitchPortService(db, audit),
         )

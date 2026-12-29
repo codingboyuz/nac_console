@@ -89,6 +89,7 @@ class Endpoint(UuidPkMixin, TimestampMixin, Base):
     enforce_state: Mapped[str | None] = mapped_column(String(32))  # ok|error|a PortVerdict
     enforce_message: Mapped[str | None] = mapped_column(String(255))
     enforced_at: Mapped[datetime | None]
+    guest_until: Mapped[datetime | None]  # a guest: leaves NAC by itself at this moment
 
 
 class NacCandidate(UuidPkMixin, Base):
@@ -112,6 +113,23 @@ class NacCandidate(UuidPkMixin, Base):
     enforce_message: Mapped[str | None] = mapped_column(String(255))
     first_seen: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
     last_seen: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
+
+
+class GuestVoucher(UuidPkMixin, Base):
+    """A code that lets the devices of guests into one VLAN for some hours."""
+
+    __tablename__ = "guest_vouchers"
+
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    hint: Mapped[str] = mapped_column(String(8))  # the last characters, to tell codes apart
+    vlan: Mapped[int] = mapped_column(Integer)
+    hours: Mapped[int] = mapped_column(Integer)
+    max_devices: Mapped[int] = mapped_column(Integer)
+    used: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str | None] = mapped_column(String(128))
+    valid_until: Mapped[datetime] = mapped_column(UtcDateTime())
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
 
 
 class NacSwitch(TimestampMixin, Base):

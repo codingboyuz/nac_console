@@ -17,6 +17,7 @@ import {
   Server,
   Share2,
   ShieldCheck,
+  Ticket,
   Users,
   Waypoints,
 } from "lucide-react";
@@ -47,6 +48,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     section: "Kirishni nazorat qilish (NAC)",
     items: [
       { href: "/nac/devices", label: "NAC qurilmalari", icon: Laptop, perm: P.NAC_READ },
+      { href: "/nac/guests", label: "Mehmonlar", icon: Ticket, perm: P.NAC_READ },
       { href: "/nac/endpoints", label: "Endpointlar", icon: Fingerprint, perm: P.NAC_READ },
       { href: "/nac/sessions", label: "Sessiyalar", icon: Waypoints, perm: P.NAC_READ },
       { href: "/nac/policies", label: "Siyosatlar", icon: ShieldCheck, perm: P.NAC_READ },

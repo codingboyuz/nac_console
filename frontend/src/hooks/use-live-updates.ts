@@ -30,7 +30,7 @@ function staleKeys(m: LiveMessage): QueryKey[] {
     case "interfaces_changed":
       return [["interfaces", m.device_id], ["switch-ports"], ["topology"]];
     case "nac_devices_changed":
-      return NAC_DEVICES;
+      return [...NAC_DEVICES, ["nac-guests"], ["nac-guest-codes"]];
     case "config_changed":
       return [["interfaces", m.device_id], ["vlans", m.device_id]];
     case "endpoint_authorized":

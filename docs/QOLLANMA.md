@@ -478,3 +478,15 @@ Birinchi ikkitasida davrni tanlang. **CSV** Excel'da ochiladi, **Chop etish / PD
 
 **Backuplar** sahifasining tepasida: nusxalar qaysi serverga yozilayotgani, oxirgi urinish va xato.
 Yoqish: [INSTALL.md, 12.1-bo'lim](../INSTALL.md#121-switch-backuplarini-boshqa-serverga-ham-yozish-sftp).
+
+---
+
+## 27. Mehmonlar
+
+![Mehmonlar](rasmlar/35-mehmonlar.png)
+
+1. **Kod yaratish**: mehmon VLAN'i, necha soat, nechta qurilma.
+2. Kodni va `http://SERVER_IP/guest` manzilini mehmonga bering. Kod faqat bir marta ko'rsatiladi.
+3. Mehmon ismi va kodni yozadi, qurilmasi mehmon VLAN'iga o'tadi.
+
+Vaqt tugasa, kirish o'zi yopiladi. Oldinroq yopish uchun **Tugatish** ni bosing. Tarmoq tayyorgarligi: [INSTALL.md, 7.6](../INSTALL.md#76-mehmonlar-uchun-kirish).

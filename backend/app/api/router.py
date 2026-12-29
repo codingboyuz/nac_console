@@ -13,6 +13,7 @@ from app.api.v1 import (
     backups,
     device_groups,
     devices,
+    guests,
     interfaces,
     jobs,
     mac,
@@ -48,6 +49,8 @@ api_router.include_router(nac_devices.router)
 api_router.include_router(nac_devices.ports_router)
 api_router.include_router(topology.router)
 api_router.include_router(reports.router)
+api_router.include_router(guests.router)
+api_router.include_router(guests.public_router)
 api_router.include_router(backups.router)
 api_router.include_router(backups.device_router)
 api_router.include_router(arp.router)
