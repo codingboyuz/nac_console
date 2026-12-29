@@ -52,3 +52,5 @@ Each entry: the ambiguity, the choice made (safest reasonable option), and why.
 | A46 | Isolation spares the present | With an isolation VLAN only devices first seen after it was set are isolated. | Switching it on must not cut a working network. |
 | A47 | NAC port changes are not saved | Ports are moved in the running configuration only. | They follow the devices and are applied again after a restart; flash is not worn. |
 | A48 | One VLAN per access port | Devices on one port that need different VLANs leave the port untouched. | Per-MAC VLANs need RADIUS or voice VLAN support on the switch. |
+| A49 | Map without LLDP / CDP | A port that sees the interface MAC of exactly one other switch is taken as the cable to it; drawn as a guess. | MAC tables cannot tell a direct cable from one through an unmanaged switch. |
+| A50 | LDAP names | A name without a local account is lower-cased; local accounts always win. | Directories ignore case; a second spelling must not give an account without two-step login. |

@@ -20,8 +20,10 @@ from app.api.v1 import (
     nac,
     nac_devices,
     platforms,
+    reports,
     routing,
     stp,
+    topology,
     users,
     vlans,
 )
@@ -44,6 +46,8 @@ api_router.include_router(nac.router)
 api_router.include_router(nac.radius_router)
 api_router.include_router(nac_devices.router)
 api_router.include_router(nac_devices.ports_router)
+api_router.include_router(topology.router)
+api_router.include_router(reports.router)
 api_router.include_router(backups.router)
 api_router.include_router(backups.device_router)
 api_router.include_router(arp.router)

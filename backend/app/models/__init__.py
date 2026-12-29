@@ -32,7 +32,15 @@ from app.models.nac import (
     NacSwitch,
     RadiusServer,
 )
-from app.models.network_state import ArpEntry, DhcpBinding, Interface, MacEntry, MacMove, Vlan
+from app.models.network_state import (
+    ArpEntry,
+    DhcpBinding,
+    Interface,
+    MacEntry,
+    MacMove,
+    Neighbor,
+    Vlan,
+)
 from app.models.user import RefreshToken, User
 
 __all__ = [
@@ -65,6 +73,7 @@ __all__ = [
     "NacRule",
     "NacSession",
     "NacSwitch",
+    "Neighbor",
     "RadiusServer",
     "RefreshToken",
     "Route",

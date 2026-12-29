@@ -15,7 +15,7 @@ type LiveMessage = {
   suppressed?: boolean;
 };
 
-const DEVICE: QueryKey[] = [["devices"], ["dash", "devices"], ["counts", "/devices"]];
+const DEVICE: QueryKey[] = [["topology"], ["devices"], ["dash", "devices"], ["counts", "/devices"]];
 const ALERTS: QueryKey[] = [["alerts"], ["dash", "alerts"], ["counts", "/alerts"], ["shell", "firing"]];
 const NAC_DEVICES: QueryKey[] = [["nac-devices"], ["switch-ports"], ["endpoints"]];
 const NAC: QueryKey[] = [["sessions"], ["endpoints"], ["dash", "sessions"], ["dash", "ep"], ["dash", "ep-q"]];
@@ -28,7 +28,7 @@ function staleKeys(m: LiveMessage): QueryKey[] {
     case "alert":
       return ALERTS;
     case "interfaces_changed":
-      return [["interfaces", m.device_id], ["switch-ports"]];
+      return [["interfaces", m.device_id], ["switch-ports"], ["topology"]];
     case "nac_devices_changed":
       return NAC_DEVICES;
     case "config_changed":

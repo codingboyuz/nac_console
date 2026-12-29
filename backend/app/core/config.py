@@ -120,6 +120,23 @@ class Settings(BaseSettings):
     dhcp_probe_port: int = Field(default=0, ge=0, le=65535)  # UDP; 0 turns the listener off
 
     # --- alerting channels -------------------------------------------------------------
+    # Copies of configuration backups on another machine over SFTP (empty host = off)
+    backup_sftp_host: str | None = None
+    backup_sftp_port: int = 22
+    backup_sftp_username: str | None = None
+    backup_sftp_password: SecretStr | None = None
+    backup_sftp_path: str = "nac-backups"
+    backup_sftp_fingerprint: str | None = None  # SHA256:... of the server key
+    backup_export_secrets: bool = False  # True: with passwords, needed for a full restore
+    # Console logins from Active Directory / LDAP (empty = local users only)
+    ldap_url: str | None = None  # ldaps://dc1.example.local
+    ldap_starttls: bool = True  # for ldap:// addresses
+    ldap_ca_file: str | None = None
+    ldap_bind_dn: str | None = None
+    ldap_bind_password: SecretStr | None = None
+    ldap_base_dn: str | None = None
+    ldap_user_filter: str = "(&(objectClass=person)(sAMAccountName={username}))"
+    ldap_group_roles: str = ""  # ADMIN=cn=nac-admins,ou=groups,dc=...; OPERATOR=cn=...
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_username: str | None = None

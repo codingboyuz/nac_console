@@ -34,6 +34,14 @@ class Unauthorized(AppError):
     status_code, code, title = 401, "unauthorized", "Authentication required"
 
 
+class MfaRequired(Unauthorized):
+    code, title = "mfa_required", "One-time code required"
+
+
+class MfaInvalid(Unauthorized):
+    code, title = "mfa_invalid", "Wrong one-time code"
+
+
 class Forbidden(AppError):
     status_code, code, title = 403, "forbidden", "Permission denied"
 

@@ -33,6 +33,7 @@ COMMANDS: dict[Q, str] = {
     Q.MAC_AGING: "show mac address-table aging-time",
     Q.ARP: "show arp",
     Q.DHCP_BINDINGS: "show ip source binding",
+    Q.LLDP: "show lldp neighbor-information interface",
     Q.ROUTES: "show ip route",
     Q.STATIC_ROUTE_CONFIG: "show running-config | include ip route",
     Q.OSPF_NEIGHBORS: "show ip ospf neighbor",

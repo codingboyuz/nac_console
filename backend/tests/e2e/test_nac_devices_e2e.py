@@ -425,6 +425,32 @@ async def test_device_is_placed_on_the_closest_switch(app: Any) -> None:
     ]
 
 
+async def test_neighbours_make_a_map(console: Console, lab: Any) -> None:
+    _, switch = lab
+    switch.cdp = (
+        "-------------------------\nDevice ID: R1\nEntry address(es):\n  IP address: 192.0.2.1\n"
+        "Platform: Cisco 7206VXR,  Capabilities: Router\n"
+        "Interface: GigabitEthernet1/3,  Port ID (outgoing port): FastEthernet0/0\n"
+    )
+    switch.plug(0, PC1)
+    await console.sync()
+    found = await console.get("/topology")
+    nodes = {n["name"]: n for n in found["nodes"]}
+    assert (nodes["SW-EDGE"]["managed"], nodes["SW-EDGE"]["endpoints"]) == (True, 1)
+    assert (nodes["R1"]["managed"], nodes["R1"]["model"]) == (False, "Cisco 7206VXR")
+    (link,) = found["links"]
+    assert (link["a_port"], link["b_port"], link["up"]) == (
+        "GigabitEthernet1/3",
+        "FastEthernet0/0",
+        True,
+    )
+    switch.cdp = ""
+    resp = await console.client.post(f"{API}/topology/refresh", headers=console.headers)
+    assert resp.status_code == 202
+    await console.sync()
+    assert (await console.get("/topology"))["links"] == []
+
+
 async def test_loop_reads_due_and_kicked_switches(console: Console, lab: Any) -> None:
     import asyncio
 

@@ -692,6 +692,30 @@ Huawei'da: `dhcp select relay`, `dhcp relay server-ip 192.0.2.5`, `dhcp relay se
 
 ---
 
+### 7.6 Panelga Active Directory / LDAP bilan kirish (ixtiyoriy)
+
+`backend/.env` ga yozing (qiymatlar namuna):
+
+```
+LDAP_URL=ldaps://dc1.example.local
+LDAP_BIND_DN=cn=nac-reader,ou=services,dc=example,dc=local
+LDAP_BIND_PASSWORD='xizmat hisobi paroli'
+LDAP_BASE_DN=dc=example,dc=local
+LDAP_USER_FILTER=(&(objectClass=person)(sAMAccountName={username}))
+LDAP_GROUP_ROLES=ADMIN=cn=nac-admins,ou=groups,dc=example,dc=local; OPERATOR=cn=nac-ops,ou=groups,dc=example,dc=local
+```
+
+Keyin `sudo bash deploy/install.sh` va panelda **Foydalanuvchilar → Aloqani tekshirish**.
+
+- Xizmat hisobiga faqat o'qish huquqi yetadi. Hech bir guruhga kirmagan xodim panelga kira olmaydi.
+- Rollar: `ADMIN`, `NETWORK_ADMIN`, `OPERATOR`, `AUDITOR`, `READ_ONLY`. Bir nechta guruhda bo'lsa, kuchlisi olinadi.
+- Rol har kirishda guruhdan yangilanadi. Xodim ishdan ketsa, uni panelda ham nofaol qiling: ochiq sessiya darhol yopiladi.
+- Server sertifikati tekshiriladi. Ichki CA bo'lsa, uni `backend/certs/ca.pem` ga qo'ying va `LDAP_CA_FILE=/certs/ca.pem` yozing.
+- OpenLDAP uchun filtr: `(&(objectClass=person)(uid={username}))`.
+- `install.sh` yaratgan mahalliy `admin` LDAP server o'chib qolsa ham ishlaydi.
+
+---
+
 ## 8. Foydalanuvchilar va qurilmalar
 
 ### 8.1 Login-parol bilan kiruvchilar (802.1X)
@@ -902,3 +926,24 @@ sudo docker compose down -v       # DIQQAT: baza bilan birga butunlay o'chiradi
 - `backend/.env` va `deploy/state/` git'ga tushmaydi. Ularni hech qayerga yuklamang.
 - RADIUS kalitini almashtirsangiz (`RADIUS_SHARED_SECRET`), `install.sh` ni qayta ishga tushiring va **hamma switch'larda** ham almashtiring.
 - `paramiko 4` eski switch'lar uchun SHA-1 algoritmlariga ham ruxsat beradi. Yangi switch'lar baribir kuchli algoritmni tanlaydi.
+
+### 12.1 Switch backuplarini boshqa serverga ham yozish (SFTP)
+
+Dastur har yangi konfiguratsiya nusxasini 5 daqiqa ichida boshqa Linux server yoki NAS'ga ham yozadi.
+U yerda faqat SFTP huquqi bor alohida foydalanuvchi oching va `backend/.env` ga yozing:
+
+```
+BACKUP_SFTP_HOST=192.0.2.20
+BACKUP_SFTP_USERNAME=nac-backup
+BACKUP_SFTP_PASSWORD='parol'
+BACKUP_SFTP_PATH=nac-backups
+```
+
+1. `sudo bash deploy/install.sh`, keyin panelda **Backuplar → Hozir nusxalash**.
+2. Birinchi safar rad etiladi va server kalitini ko'rsatadi. U haqiqiyligini o'sha serverda tekshiring
+   (`ssh-keyscan localhost | ssh-keygen -lf -`) va `.env` ga yozing: `BACKUP_SFTP_FINGERPRINT=SHA256:...`
+3. `install.sh` ni qayta ishga tushirib, yana **Hozir nusxalash** ni bosing.
+
+Fayllarda parollar yashirilgan bo'ladi. Switch'ni faqat shu fayldan to'liq tiklash kerak bo'lsa,
+`BACKUP_EXPORT_SECRETS=true` yozing: unda o'sha papkani begonalardan himoya qiling.
+Bu dastur bazasining zaxirasi emas, 12-bo'limdagi `pg_dump` baribir kerak.

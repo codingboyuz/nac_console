@@ -350,6 +350,15 @@ Re-read at the start of every session.
   (`DHCP_PROBE_PORT`, listens only), a few TCP ports and the SSH banner; reasons are shown.
 - MAC search accepts parts and wildcards everywhere (`3a7f`, `5000*`).
 
+### Phase 22 - Network map, two-step login, LDAP, reports, external copies
+- `neighbors` (LLDP / CDP, read with the ARP tables every 5 minutes) and `/topology`; the map is
+  built in `domain/topology.py`, switches without LLDP / CDP are joined through MAC tables.
+- TOTP (`core/totp.py`) with recovery codes: `/auth/mfa/*`, reset by an ADMIN.
+- LDAP / Active Directory sign-in (`LDAP_*`), role from groups. Tested against the in-memory server
+  of ldap3 only, not against a real directory.
+- `/reports/{kind}`: six tables limited to the scope of the user; CSV and print in the console.
+- `backup_export`: SFTP copies every 5 minutes (`BACKUP_SFTP_*`), host key pinned.
+
 ## Open issues
 - Docker / compose cannot be executed on the build host (no Docker). See ASSUMPTIONS A1.
 - A real Celery worker against a real Redis broker was not run on the build host (no Redis); the task runs eagerly in tests.

@@ -40,6 +40,13 @@ o'zi almashtiradi, buning uchun RADIUS shart emas. Avtomatik qoidalar, izolyatsi
 **Switch portlar.** Switch'larni guruhlash va har portda nima turganini ko'rish: Windows, Linux, telefon, printer,
 kamera yoki "?" (hali aniqlanmagan). Tur MAC, DHCP so'rovi va ochiq portlarga qarab aniqlanadi.
 
+**Tarmoq xaritasi.** Switch'lar bir-biriga qaysi port orqali ulangani LLDP va CDP'dan o'zi chiziladi.
+
+**Hisobotlar.** Uzilishlar, o'zgarishlar, portlar bandligi va boshqalar, CSV va PDF. Switch backuplari boshqa
+serverga ham SFTP orqali yoziladi.
+
+**Kirish.** Ikki bosqichli kirish (telefon ilovasi) va Active Directory / LDAP hisoblari.
+
 **Xavfsizlik.** 5 ta rol, qurilma guruhlari bo'yicha cheklov, shifrlangan parollar (AES-256-GCM), SSH kalitini
 eslab qolish, xavfli buyruqlar uchun alohida tasdiq.
 

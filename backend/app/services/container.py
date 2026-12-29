@@ -22,6 +22,7 @@ from app.services.alert_service import AlertService
 from app.services.arp_service import ArpService
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
+from app.services.backup_export import BackupExporter
 from app.services.backup_service import BackupService
 from app.services.change_service import ChangeService
 from app.services.coa_service import CoaService
@@ -35,6 +36,7 @@ from app.services.discovery_service import DiscoveryService
 from app.services.interface_service import InterfaceService
 from app.services.job_runner import JobRunner
 from app.services.job_service import InlineDispatcher, JobService, celery_dispatcher
+from app.services.ldap_directory import LdapDirectory
 from app.services.mac_service import MacService
 from app.services.monitoring_service import MonitoringService
 from app.services.nac_devices import NacDeviceService
@@ -45,10 +47,12 @@ from app.services.nac_service import NacService
 from app.services.nac_sync import NacSyncService
 from app.services.notifications import default_channels
 from app.services.radius_service import RadiusServerService
+from app.services.report_service import ReportService
 from app.services.routing_service import RoutingService
 from app.services.settings_service import SettingsService
 from app.services.stp_service import StpService
 from app.services.switch_ports import SwitchPortService
+from app.services.topology_service import TopologyService
 from app.services.user_service import UserService
 from app.services.vlan_service import VlanService
 from app.services.watch_service import WatchService
@@ -109,6 +113,10 @@ class ServiceContainer:
     nac_enforcer: NacEnforcer
     nac_sync: NacSyncService
     switch_ports: SwitchPortService
+    topology: TopologyService
+    ldap: LdapDirectory
+    reports: ReportService
+    backup_export: BackupExporter
     inline_dispatcher: InlineDispatcher | None = None
 
     @classmethod
@@ -117,8 +125,9 @@ class ServiceContainer:
     ) -> ServiceContainer:
         tokens = TokenService(settings)
         audit = AuditService(db)
-        auth = AuthService(settings, db, redis, tokens, audit)
         vault = CredentialVault(settings.credential_keys, settings.credential_active_key_id)
+        ldap = LdapDirectory(settings)
+        auth = AuthService(settings, db, redis, tokens, audit, vault, ldap)
         credentials = CredentialService(db, vault)
         devices = DeviceService(db)
         factory = DeviceConnectionFactory(max_sessions_per_device=settings.device_max_sessions)
@@ -163,6 +172,7 @@ class ServiceContainer:
             )
 
         events.subscribe("interfaces_changed", ports_changed)
+        topology = TopologyService(db)
         enforcer = NacEnforcer(settings, db, redis, vlans, changes, events)
         radius = RadiusServerService(db, vault)
         container = cls(
@@ -206,8 +216,12 @@ class ServiceContainer:
             nac_devices=nac_devices,
             nac_enforcer=enforcer,
             nac_sync=NacSyncService(
-                settings, db, redis, collection, monitoring, nac_devices, enforcer
+                settings, db, redis, collection, monitoring, nac_devices, enforcer, topology
             ),
+            topology=topology,
+            ldap=ldap,
+            reports=ReportService(db),
+            backup_export=BackupExporter(settings, db, redis, vault),
             switch_ports=SwitchPortService(db, audit),
         )
         if (dispatch or settings.job_dispatch) == "inline":

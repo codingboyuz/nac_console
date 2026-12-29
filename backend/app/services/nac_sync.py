@@ -33,6 +33,7 @@ from app.services.collection_service import CollectionService
 from app.services.monitoring_service import MonitoringService
 from app.services.nac_devices import KICKED, NacDeviceService
 from app.services.nac_enforcer import NacEnforcer
+from app.services.topology_service import TopologyService
 
 log = get_logger(__name__)
 LEADER_KEY = "nac:sync:leader"
@@ -44,6 +45,7 @@ TICK = 1.0
 # After a link comes up a switch port may listen for 30 s before the device is seen (STP).
 FOLLOW_UP = (6.0, 20.0, 36.0)
 ADDRESSES_EVERY = 300.0
+_SLOW = (Q.ARP, Q.DHCP_BINDINGS, Q.LLDP, Q.CDP)  # read less often than the MAC table
 LONGEST_PAUSE = 600.0
 DHCP_PER_SECOND = 100
 _READABLE = {DeviceProtocol.SSH, DeviceProtocol.TELNET, DeviceProtocol.API}
@@ -59,7 +61,9 @@ class NacSyncService:
         monitoring: MonitoringService,
         devices: NacDeviceService,
         enforcer: NacEnforcer,
+        topology: TopologyService,
     ) -> None:
+        self._topology = topology
         self._db = db
         self._redis = redis
         self._collection = collection
@@ -195,6 +199,12 @@ class NacSyncService:
                 self._failures[device_id] = self._failures.get(device_id, 0) + 1
                 log.error("nac_sync_error", device_id=str(device_id), error=type(exc).__name__)
 
+    async def refresh_addresses(self, device_ids: list[uuid.UUID]) -> None:
+        """Read addresses and neighbours again at the next round instead of within minutes."""
+        for device_id in device_ids:
+            self._addresses_at.pop(device_id, None)
+        await self._devices.kick(device_ids)
+
     # --- one switch ----------------------------------------------------------------------------
     async def sync(self, device_id: uuid.UUID) -> bool:
         """Read one switch, update the lists, move its ports. False if it is being read already."""
@@ -232,7 +242,7 @@ class NacSyncService:
         with_addresses = now - self._addresses_at.get(device.id, -ADDRESSES_EVERY) >= (
             ADDRESSES_EVERY
         )
-        extra = [q for q in (Q.ARP, Q.DHCP_BINDINGS) if with_addresses and adapter.supports(q)]
+        extra = [q for q in _SLOW if with_addresses and adapter.supports(q)]
 
         def run(driver: DeviceDriver) -> dict[Q, str]:
             out = {q: driver.run_show(adapter.command(q)).output for q in wanted}
@@ -248,6 +258,8 @@ class NacSyncService:
             await self._collection.store_arp(device, out[Q.ARP])
         if Q.DHCP_BINDINGS in out:
             await self._collection.store_dhcp(device, out[Q.DHCP_BINDINGS])
+        if Q.LLDP in out or Q.CDP in out:
+            await self._topology.store(device, out.get(Q.LLDP), out.get(Q.CDP))
         await self._monitoring.sync_brief(device, out[Q.INTERFACES_BRIEF])
         await self._collection.store_mac(device, out[Q.MAC_TABLE])  # its hook updates the lists
 

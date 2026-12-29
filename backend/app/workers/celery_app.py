@@ -45,6 +45,10 @@ def create_celery() -> Celery:
                 "task": "app.workers.tasks.maintenance.metrics",
                 "schedule": 3600.0,
             },
+            "backup-export": {
+                "task": "app.workers.tasks.maintenance.export_backups",
+                "schedule": 300.0,
+            },
         },
         imports=(
             "app.workers.tasks.jobs",

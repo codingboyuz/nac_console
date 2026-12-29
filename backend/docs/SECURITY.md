@@ -88,6 +88,19 @@ groups (out-of-scope objects return 404).
 - Never logged: passwords, tokens, communities, SNMPv3 keys, RADIUS secrets, private keys,
   full configurations (only masked summaries and lengths).
 
+## Console sign-in
+- Two-step login: the TOTP secret is encrypted by the credential vault, recovery codes are stored as
+  SHA-256, every code works once, wrong codes count towards the lockout. The second step is only
+  mentioned after a correct password.
+- LDAP: certificate checked, StartTLS on `ldap://` unless switched off, user input escaped in
+  filters, empty passwords refused, passwords neither stored nor logged. The role is read from the
+  groups at every login; an open session lives until its refresh token ends or the user is
+  deactivated in the console.
+
+## External backup copies
+- The SFTP host key must match `BACKUP_SFTP_FINGERPRINT`; before that neither the password nor a file
+  is sent. Files have secrets masked unless `BACKUP_EXPORT_SECRETS=true`.
+
 ## NAC fail-open vs fail-closed
 
 If the policy engine cannot decide (database outage, internal error) the backend answers

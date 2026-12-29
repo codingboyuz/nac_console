@@ -81,6 +81,8 @@ class UserService:
     ) -> None:
         async with UnitOfWork(self._db) as uow:
             user = await uow.repo(UserRepository).get_or_404(user_id)
+            if user.auth_source == "ldap":
+                raise Conflict("this password is changed in the directory (LDAP)")
             if actor.user_id == user_id:
                 current = data.current_password.get_secret_value() if data.current_password else ""
                 if not verify_password(current, user.password_hash):

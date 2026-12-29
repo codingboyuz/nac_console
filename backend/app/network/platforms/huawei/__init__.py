@@ -56,6 +56,7 @@ COMMANDS: dict[Q, str] = {
     Q.MAC_AGING: "display mac-address aging-time",
     Q.ARP: "display arp",
     Q.DHCP_BINDINGS: "display dhcp snooping user-bind all",
+    Q.LLDP: "display lldp neighbor brief",
     Q.ROUTES: "display ip routing-table",
     Q.STATIC_ROUTE_CONFIG: "display current-configuration | include ip route-static",
     Q.OSPF_NEIGHBORS: "display ospf peer brief",

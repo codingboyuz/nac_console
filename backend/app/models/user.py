@@ -27,7 +27,15 @@ class User(UuidPkMixin, TimestampMixin, Base):
     last_login_at: Mapped[datetime | None]
     password_changed_at: Mapped[datetime | None]
     # Device-group scoping; empty means "all groups" (see services.authz).
+    auth_source: Mapped[str] = mapped_column(String(8), default="local")  # local | ldap
+    totp_secret: Mapped[str | None] = mapped_column(String(255))  # encrypted by the vault
+    totp_last_step: Mapped[int] = mapped_column(Integer, default=0)
+    recovery_codes: Mapped[list[str]] = mapped_column(JsonType, default=list)  # SHA-256
     group_scope: Mapped[list[str]] = mapped_column(JsonType, default=list)
+
+    @property
+    def mfa_enabled(self) -> bool:
+        return self.totp_secret is not None
 
     refresh_tokens: Mapped[list[RefreshToken]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="raise"

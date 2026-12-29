@@ -3,7 +3,7 @@ import { SIGNED_OUT, openDevice, signIn } from "./support";
 
 const PAGES = [
   "/", "/devices", "/monitoring", "/alerts", "/jobs", "/backups", "/mac", "/discovery",
-  "/switch-ports", "/nac/devices", "/nac/journal", "/nac/endpoints", "/nac/sessions", "/nac/policies", "/nac/radius", "/credentials", "/users", "/audit",
+  "/switch-ports", "/topology", "/reports", "/nac/devices", "/nac/journal", "/nac/endpoints", "/nac/sessions", "/nac/policies", "/nac/radius", "/credentials", "/users", "/audit",
 ];
 
 /** Script errors and failed requests, which a page may otherwise hide behind an empty table. */

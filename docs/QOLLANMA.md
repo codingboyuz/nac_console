@@ -435,3 +435,46 @@ guruhda bo'lishi mumkin. Guruhni o'chirish switch'ni o'chirmaydi.
 
 Qurilmani kim qo'shgani, dastur qaysi portni qaysi VLAN'ga ko'chirgani, RADIUS nima javob bergani.
 "Dastur" deb yozilganlari avtomatik bajarilgan. Yozuvlarni o'chirib bo'lmaydi.
+
+---
+
+## 23. Tarmoq xaritasi
+
+![Tarmoq xaritasi](rasmlar/33-tarmoq-xaritasi.png)
+
+Switch'lar bir-biriga qaysi port orqali ulanganini ko'rsatadi. LLDP va CDP ma'lumotidan o'zi chiziladi.
+
+- Yashil chiziq: port ishlayapti. Qizil: uzilgan. Punktir chiziq: LLDP/CDP yo'q, MAC jadvalidan taxmin qilingan.
+- Punktir ramka: dasturga qo'shilmagan qurilma (router, access point).
+- Qurilmani bossangiz ma'lumoti chiqadi, sichqoncha bilan sursangiz joyi shu brauzerda saqlanadi.
+- **Yangilash** switch'lardan darhol qayta so'raydi. O'zi 5 daqiqada bir yangilanadi.
+
+Xarita bo'sh bo'lsa, switch'da LLDP'ni yoqing: Cisco'da `lldp run`, Huawei'da `lldp enable`.
+Cisco'da CDP odatda yoqilgan bo'ladi.
+
+---
+
+## 24. Ikki bosqichli kirish
+
+**Foydalanuvchilar → Ikki bosqichli kirish**: parolni yozing, QR kodni telefondagi ilova bilan skanerlang
+(Google Authenticator, Microsoft Authenticator, Aegis) va ilovadagi kodni kiriting. Keyin har kirishda paroldan so'ng kod so'raladi.
+
+Oxirida chiqqan 8 ta zaxira kodni saqlab qo'ying: telefon yo'qolsa, har biri bir marta ishlaydi. Ular ham yo'qolsa,
+administrator foydalanuvchi qatoridagi qalqon belgisi bilan ikkinchi bosqichni bekor qiladi.
+Kod qabul qilinmasa, telefon va server soatini tekshiring.
+
+---
+
+## 25. Hisobotlar
+
+![Hisobotlar](rasmlar/34-hisobotlar.png)
+
+Uzilishlar va ishlash vaqti, o'zgarishlar, switch'lar ro'yxati, portlar bandligi, NAC qurilmalari, backuplar holati.
+Birinchi ikkitasida davrni tanlang. **CSV** Excel'da ochiladi, **Chop etish / PDF** oynasida "PDF sifatida saqlash" ni tanlasangiz fayl bo'ladi.
+
+---
+
+## 26. Backuplarning tashqi nusxasi
+
+**Backuplar** sahifasining tepasida: nusxalar qaysi serverga yozilayotgani, oxirgi urinish va xato.
+Yoqish: [INSTALL.md, 12.1-bo'lim](../INSTALL.md#121-switch-backuplarini-boshqa-serverga-ham-yozish-sftp).

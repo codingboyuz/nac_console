@@ -7,12 +7,22 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import CurrentUser, Paging, Services, require
+from app.api.deps import Ctx, CurrentUser, Paging, Services, require
+from app.core.exceptions import Conflict
 from app.core.rbac import Permission, Role
 from app.domain.identity import Principal
 from app.repositories.base import ListQuery
-from app.schemas.auth import AuditOut, PasswordChange, UserCreate, UserOut, UserUpdate
+from app.schemas.auth import (
+    AuditOut,
+    LdapCheckOut,
+    LdapStatusOut,
+    PasswordChange,
+    UserCreate,
+    UserOut,
+    UserUpdate,
+)
 from app.schemas.common import ERROR_RESPONSES, PageResponse
+from app.services.ldap_directory import LdapUnavailable
 
 router = APIRouter(prefix="/users", tags=["users"], responses=ERROR_RESPONSES)
 audit_router = APIRouter(prefix="/logs", tags=["logs"], responses=ERROR_RESPONSES)
@@ -24,6 +34,37 @@ CanWrite = Annotated[Principal, Depends(require(Permission.USERS_WRITE))]
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 async def create_user(body: UserCreate, services: Services, _: CanWrite) -> UserOut:
     return UserOut.model_validate(await services.users.create(body))
+
+
+@router.get("/ldap", response_model=LdapStatusOut, summary="Directory login settings")
+async def ldap_status(services: Services, _: CanRead) -> LdapStatusOut:
+    s = services.settings
+    return LdapStatusOut(
+        enabled=services.ldap.enabled,
+        url=s.ldap_url,
+        base_dn=s.ldap_base_dn,
+        groups=services.ldap.group_count,
+    )
+
+
+@router.post("/ldap/check", response_model=LdapCheckOut, summary="Try the directory server now")
+async def ldap_check(services: Services, _: CanWrite) -> LdapCheckOut:
+    if not services.ldap.enabled:
+        raise Conflict("LDAP is not configured")
+    groups = services.ldap.group_count
+    try:
+        return LdapCheckOut(ok=True, groups_found=await services.ldap.check(), groups=groups)
+    except LdapUnavailable as exc:
+        return LdapCheckOut(ok=False, groups=groups, error=str(exc))
+
+
+@router.delete(
+    "/{user_id}/mfa",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Turn off two-step login of a user who lost the phone",
+)
+async def reset_mfa(user_id: uuid.UUID, services: Services, ctx: Ctx, actor: CanWrite) -> None:
+    await services.auth.mfa_reset(actor, ctx, user_id)
 
 
 @router.get("", response_model=PageResponse[UserOut])

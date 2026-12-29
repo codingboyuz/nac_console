@@ -20,6 +20,7 @@ export function LoginForm() {
   const params = useSearchParams();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState<string | null>(null); // null until the server asks for it
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -31,15 +32,21 @@ export function LoginForm() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username, password, ...(code ? { code } : {}) }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
+        if (data.code === "mfa_required") {
+          setCode("");
+          setLoading(false);
+          return;
+        }
+        if (data.code === "mfa_invalid") throw new Error("Kod noto'g'ri yoki ishlatib bo'lingan. Ilovadagi yangi kodni yozing");
         const msgs: Record<number, string> = {
           401: "Login yoki parol noto'g'ri",
           423: "Hisob vaqtincha bloklangan (ko'p muvaffaqiyatsiz urinish)",
           429: `Juda ko'p urinish. ${res.headers.get("retry-after") ?? ""} soniyadan keyin qayta urining`,
-          503: "Backend bilan aloqa yo'q",
+          503: "Server yoki LDAP katalogi javob bermayapti",
         };
         throw new Error(msgs[res.status] ?? data.message ?? data.detail ?? `Xato: HTTP ${res.status}`);
       }
@@ -56,15 +63,24 @@ export function LoginForm() {
         <h1 className="wide text-2xl font-semibold text-slate-900">Tizimga kirish</h1>
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
+      {code !== null ? (
+        <Field label="Ilovadagi kod" hint="Telefon yo'q bo'lsa, zaxira kodlardan birini yozing">
+          <Input autoFocus autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} className="font-mono" required />
+        </Field>
+      ) : (
+      <>
       <Field label="Foydalanuvchi nomi">
         <Input autoFocus autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required />
       </Field>
       <Field label="Parol">
         <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
       </Field>
+      </>
+      )}
       <Button type="submit" className="h-10 w-full" loading={loading}>
         Kirish
       </Button>
+      {code !== null && <Button variant="ghost" className="w-full" onClick={() => { setCode(null); setError(null); }}>Boshqa hisob bilan kirish</Button>}
       <p className="pt-2 text-center text-sm text-slate-500">Parolni unutdingizmi? Tizim administratoriga murojaat qiling.</p>
     </form>
   );

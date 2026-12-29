@@ -44,6 +44,8 @@ class Q(StrEnum):
     MAC_AGING = "mac_aging"
     ARP = "arp"
     DHCP_BINDINGS = "dhcp_bindings"
+    LLDP = "lldp"
+    CDP = "cdp"
     ROUTES = "routes"
     STATIC_ROUTE_CONFIG = "static_route_config"
     OSPF_NEIGHBORS = "ospf_neighbors"

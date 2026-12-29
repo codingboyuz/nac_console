@@ -108,6 +108,22 @@ class ArpEntry(UuidPkMixin, Base):
     last_seen: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
 
 
+class Neighbor(UuidPkMixin, Base):
+    """Who a switch says is at the other end of its cable (LLDP / CDP)."""
+
+    __tablename__ = "neighbors"
+
+    device_id: Mapped[uuid.UUID] = mapped_column(Uuid, _device_fk(), index=True)
+    protocol: Mapped[str] = mapped_column(String(8))
+    interface: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str | None] = mapped_column(String(128))
+    remote_port: Mapped[str | None] = mapped_column(String(64))
+    mgmt_ip: Mapped[str | None] = mapped_column(String(45))
+    mac: Mapped[str | None] = mapped_column(String(17))
+    platform: Mapped[str | None] = mapped_column(String(128))
+    last_seen: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
+
+
 class DhcpBinding(UuidPkMixin, Base):
     __tablename__ = "dhcp_bindings"
     __table_args__ = (

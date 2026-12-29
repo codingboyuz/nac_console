@@ -1,15 +1,16 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Pencil, Plus, UserX, Users } from "lucide-react";
+import { KeyRound, Pencil, Plus, ShieldCheck, ShieldOff, UserX, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, Card, Checkbox, Empty, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Table, Td, Th, ROLE_TEXT } from "@/components/ui";
+import { MfaModal } from "@/components/mfa";
+import { Alert, Badge, Button, Card, Checkbox, Empty, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, Table, Td, Th, ROLE_TEXT } from "@/components/ui";
 import { useCan, useMe } from "@/hooks/use-me";
 import { api, errorMessage } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { P } from "@/lib/perms";
-import type { DeviceGroup, Page, Role, User } from "@/lib/types";
+import type { DeviceGroup, LdapCheck, LdapStatus, Page, Role, User } from "@/lib/types";
 
 const ROLES: Role[] = ["ADMIN", "NETWORK_ADMIN", "OPERATOR", "AUDITOR", "READ_ONLY"];
 
@@ -19,6 +20,8 @@ export default function UsersPage() {
   const me = useMe();
   const [editing, setEditing] = useState<User | "new" | null>(null);
   const [pwd, setPwd] = useState<User | null>(null);
+  const [mfa, setMfa] = useState(false);
+  const [reset, setReset] = useState<User | null>(null);
   const q = useQuery({ queryKey: ["users"], queryFn: () => api.get<Page<User>>("/users", { limit: 500 }) });
   const deactivate = useMutation({
     mutationFn: (id: string) => api.del(`/users/${id}`),
@@ -37,9 +40,14 @@ export default function UsersPage() {
         subtitle="Rollar va qurilma guruhlari bo'yicha ruxsatlar"
         actions={
           <>
-            <Button variant="secondary" onClick={() => setPwd(me as unknown as User)}>
-              <KeyRound className="h-4 w-4" /> Parolimni o&apos;zgartirish
+            <Button variant="secondary" onClick={() => setMfa(true)}>
+              <ShieldCheck className="h-4 w-4" /> Ikki bosqichli kirish{me.mfa_enabled ? ": yoqilgan" : ""}
             </Button>
+            {me.auth_source === "local" && (
+              <Button variant="secondary" onClick={() => setPwd(me as unknown as User)}>
+                <KeyRound className="h-4 w-4" /> Parolimni o&apos;zgartirish
+              </Button>
+            )}
             {canWrite && (
               <Button onClick={() => setEditing("new")}>
                 <Plus className="h-4 w-4" /> Foydalanuvchi
@@ -73,7 +81,7 @@ export default function UsersPage() {
               {q.data.items.map((u) => (
                 <tr key={u.id}>
                   <Td className="font-medium">
-                    {u.username} {u.is_service_account && <Badge tone="violet">service</Badge>}
+                    {u.username} {u.is_service_account && <Badge tone="violet">service</Badge>} {u.auth_source === "ldap" && <Badge tone="violet">LDAP</Badge>} {u.mfa_enabled && <Badge tone="green">2 bosqichli</Badge>}
                   </Td>
                   <Td>{u.full_name ?? "—"}</Td>
                   <Td className="text-xs">{u.email ?? "—"}</Td>
@@ -87,9 +95,16 @@ export default function UsersPage() {
                         <Button size="sm" variant="ghost" onClick={() => setEditing(u)}>
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
-                        <Button size="sm" variant="ghost" title="Parolni o'rnatish" onClick={() => setPwd(u)}>
-                          <KeyRound className="h-3.5 w-3.5" />
-                        </Button>
+                        {u.auth_source === "local" && (
+                          <Button size="sm" variant="ghost" title="Parolni o'rnatish" onClick={() => setPwd(u)}>
+                            <KeyRound className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                        {u.mfa_enabled && u.id !== me.id && (
+                          <Button size="sm" variant="ghost" title="Ikki bosqichli kirishni bekor qilish" onClick={() => setReset(u)}>
+                            <ShieldOff className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
                         {u.is_active && u.id !== me.id && (
                           <Button size="sm" variant="ghost" title="Deaktivatsiya" onClick={() => deactivate.mutate(u.id)}>
                             <UserX className="h-3.5 w-3.5 text-red-600" />
@@ -104,9 +119,53 @@ export default function UsersPage() {
           </Table>
         )}
       </Card>
+      {canWrite && <LdapCard />}
+      {mfa && <MfaModal enabled={me.mfa_enabled} onClose={() => setMfa(false)} />}
+      {reset && <MfaReset user={reset} onClose={() => setReset(null)} />}
       {editing && <UserForm user={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       {pwd && <PasswordForm user={pwd} self={pwd.id === me.id} onClose={() => setPwd(null)} />}
     </>
+  );
+}
+
+function MfaReset({ user, onClose }: { user: User; onClose: () => void }) {
+  const qc = useQueryClient();
+  const mut = useMutation({
+    mutationFn: () => api.del(`/users/${user.id}/mfa`),
+    onSuccess: () => {
+      toast.success("Ikki bosqichli kirish bekor qilindi");
+      qc.invalidateQueries({ queryKey: ["users"] });
+      onClose();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <Modal open onClose={onClose} title={`Ikki bosqichli kirish: ${user.username}`} footer={<Button variant="danger" loading={mut.isPending} onClick={() => mut.mutate()}>Bekor qilish</Button>}>
+      <p className="text-sm text-slate-600">Foydalanuvchi telefoni va zaxira kodlarini yo&apos;qotgan bo&apos;lsa ishlating. U faqat parol bilan kiradi va hamma ochiq sessiyalari yopiladi. Avval so&apos;rov haqiqatan undan kelganini tekshiring.</p>
+    </Modal>
+  );
+}
+
+function LdapCard() {
+  const q = useQuery({ queryKey: ["ldap"], queryFn: () => api.get<LdapStatus>("/users/ldap") });
+  const check = useMutation({ mutationFn: () => api.post<LdapCheck>("/users/ldap/check"), onError: (e) => toast.error(errorMessage(e)) });
+  if (!q.data) return null;
+  const r = check.data;
+  return (
+    <Card title="Active Directory / LDAP" className="mt-5" actions={q.data.enabled && <Button size="sm" variant="secondary" loading={check.isPending} onClick={() => check.mutate()}>Aloqani tekshirish</Button>}>
+      {q.data.enabled ? (
+        <div className="space-y-3 text-sm text-slate-600">
+          <p>Xodimlar kompaniya logini bilan kiradi. Rol guruhdan olinadi ({q.data.groups} ta guruh bog&apos;langan). Server: <span className="font-mono text-xs">{q.data.url}</span></p>
+          {r && (r.ok ? (
+            <Alert tone={r.groups_found === r.groups ? "success" : "warn"}>{r.groups_found === r.groups ? "Aloqa bor, guruhlarning hammasi topildi." : `Aloqa bor, lekin ${r.groups} guruhdan ${r.groups_found} tasi topildi. LDAP_GROUP_ROLES'dagi manzillarni tekshiring.`}</Alert>
+          ) : (
+            <Alert tone="danger">Ulanib bo&apos;lmadi: {r.error}</Alert>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-slate-600">Ulanmagan. Yoqish uchun serverdagi <span className="font-mono text-xs">.env</span> faylida LDAP_URL va boshqa LDAP_ qatorlarini to&apos;ldiring (INSTALL.md, 7.6-bo&apos;lim).</p>
+      )}
+    </Card>
   );
 }
 

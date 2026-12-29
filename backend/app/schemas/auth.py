@@ -31,6 +31,7 @@ def _strong(value: SecretStr) -> SecretStr:
 class LoginRequest(ApiModel):
     username: str = Field(min_length=1, max_length=64)
     password: SecretStr = Field(min_length=1, max_length=256)
+    code: SecretStr | None = Field(default=None, max_length=32)  # authenticator or recovery code
 
 
 class TokenResponse(ApiModel):
@@ -74,6 +75,41 @@ class PasswordChange(ApiModel):
     _pw = field_validator("new_password")(_strong)
 
 
+class MfaSetupIn(ApiModel):
+    password: SecretStr = Field(min_length=1, max_length=256)
+
+
+class MfaSetupOut(ApiModel):
+    secret: str
+    uri: str
+
+
+class MfaCodeIn(ApiModel):
+    code: SecretStr = Field(min_length=6, max_length=32)
+
+
+class MfaRecoveryOut(ApiModel):
+    recovery_codes: list[str]
+
+
+class MfaDisableIn(MfaSetupIn, MfaCodeIn):
+    pass
+
+
+class LdapStatusOut(ApiModel):
+    enabled: bool
+    url: str | None = None
+    base_dn: str | None = None
+    groups: int = 0
+
+
+class LdapCheckOut(ApiModel):
+    ok: bool
+    groups_found: int = 0
+    groups: int = 0
+    error: str | None = None
+
+
 class UserOut(ApiModel):
     id: uuid.UUID
     username: str
@@ -82,6 +118,8 @@ class UserOut(ApiModel):
     role: Role
     is_active: bool
     is_service_account: bool
+    auth_source: str
+    mfa_enabled: bool
     group_scope: list[uuid.UUID]
     last_login_at: datetime | None
     created_at: datetime

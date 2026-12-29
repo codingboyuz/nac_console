@@ -2,15 +2,26 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from redis.asyncio import Redis
 
+from app.core import totp
 from app.core.config import Settings
+from app.core.crypto import CredentialVault
 from app.core.database import Database
-from app.core.exceptions import Locked, Unauthorized
+from app.core.exceptions import (
+    Conflict,
+    Locked,
+    MfaInvalid,
+    MfaRequired,
+    ServiceUnavailable,
+    Unauthorized,
+    ValidationFailed,
+)
 from app.core.security import (
     AccessClaims,
     TokenService,
@@ -25,10 +36,13 @@ from app.models.user import RefreshToken, User
 from app.repositories.uow import UnitOfWork
 from app.repositories.users import RefreshTokenRepository, UserRepository
 from app.services.audit_service import AuditService
+from app.services.ldap_directory import DirectoryUser, LdapDirectory, LdapUnavailable
 
 _REVOKED_JTI = "auth:revoked:jti:{}"
 _VALID_AFTER = "auth:valid_after:{}"
 _WS_TICKET = "auth:ws_ticket:{}"
+_MFA_PENDING = "auth:mfa_pending:{}"
+_USERNAME = re.compile(r"[A-Za-z0-9_.-]{3,64}")  # as for local accounts
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +61,11 @@ class AuthService:
         redis: Redis,
         tokens: TokenService,
         audit: AuditService,
+        vault: CredentialVault,
+        ldap: LdapDirectory,
     ) -> None:
+        self._vault = vault
+        self._ldap = ldap
         self._settings = settings
         self._db = db
         self._redis = redis
@@ -55,36 +73,174 @@ class AuthService:
         self._audit = audit
 
     # --- login -------------------------------------------------------------------------
-    async def login(self, username: str, password: str, ctx: RequestContext) -> TokenPair:
+    async def login(
+        self, username: str, password: str, ctx: RequestContext, code: str | None = None
+    ) -> TokenPair:
         now = datetime.now(UTC)
         async with UnitOfWork(self._db) as uow:
             users = uow.repo(UserRepository)
             user = await users.by_username(username)
-            if user is not None and user.locked_until and user.locked_until > now:
-                await self._audit_login(username, ctx, False, "account locked")
-                raise Locked("account temporarily locked after repeated failures")
-            if not verify_password(password, user.password_hash if user else None) or (
-                user is None or not user.is_active
-            ):
+            if user is None and self._ldap.enabled:
+                # Directories ignore case: "Ali" must not become a second account of "ali",
+                # one without the two-step login of the first.
+                username = username.lower()
+                user = await users.by_username(username)
+        if user is not None and user.locked_until and user.locked_until > now:
+            await self._audit_login(username, ctx, False, "account locked")
+            raise Locked("account temporarily locked after repeated failures")
+        # The directory is asked outside of a transaction: it may take seconds to answer.
+        person = await self._ask_directory(username, password, user, ctx)
+        async with UnitOfWork(self._db) as uow:
+            users = uow.repo(UserRepository)
+            user = await users.by_username(username, lock=True)
+            if user is None and person is not None:
+                user = _from_directory(person)
+                users.add(user)
+                await uow.session.flush()
+            local_ok = verify_password(password, user.password_hash if user else None)
+            is_local = user is None or user.auth_source == "local"
+            valid = local_ok if is_local else person is not None
+            if not valid or user is None or not user.is_active:
                 if user is not None:
-                    user.failed_logins += 1
-                    if user.failed_logins >= self._settings.login_max_failures:
-                        user.locked_until = now + timedelta(
-                            seconds=self._settings.login_lockout_seconds
-                        )
-                        user.failed_logins = 0
+                    self._count_failure(user, now)
                     await uow.commit()
                 await self._audit_login(username, ctx, False, "invalid credentials")
                 raise Unauthorized("invalid username or password")
+            if user.totp_secret is not None:
+                if not code:
+                    raise MfaRequired("enter the code from your authenticator app")
+                if not self._use_code(user, code):
+                    self._count_failure(user, now)
+                    await uow.commit()
+                    await self._audit_login(username, ctx, False, "wrong one-time code")
+                    raise MfaInvalid("wrong or already used code")
+            if person is not None and person.role is not None and not is_local:
+                user.role = person.role  # the groups in the directory decide at every login
+                user.full_name = (person.full_name or user.full_name or "")[:128] or None
             user.failed_logins = 0
             user.locked_until = None
             user.last_login_at = now
-            if needs_rehash(user.password_hash):
+            if is_local and needs_rehash(user.password_hash):
                 user.password_hash = hash_password(password)
             pair, _ = await self._issue(uow, user, uuid.uuid4(), ctx)
             await uow.commit()
         await self._audit_login(username, ctx, True, None)
         return pair
+
+    async def _ask_directory(
+        self, username: str, password: str, user: User | None, ctx: RequestContext
+    ) -> DirectoryUser | None:
+        """A local account always wins over a directory account of the same name."""
+        if not self._ldap.enabled or (user is not None and user.auth_source == "local"):
+            return None
+        if user is None and not _USERNAME.fullmatch(username):
+            return None
+        try:
+            person = await self._ldap.authenticate(username, password)
+        except LdapUnavailable as exc:
+            await self._audit_login(username, ctx, False, "directory unavailable")
+            raise ServiceUnavailable("the directory server does not answer") from exc
+        if person is not None and person.role is None:
+            await self._audit_login(username, ctx, False, "no directory group grants access")
+            raise Unauthorized("invalid username or password")
+        return person
+
+    def _count_failure(self, user: User, now: datetime) -> None:
+        user.failed_logins += 1
+        if user.failed_logins >= self._settings.login_max_failures:
+            user.locked_until = now + timedelta(seconds=self._settings.login_lockout_seconds)
+            user.failed_logins = 0
+
+    # --- second factor -----------------------------------------------------------------
+    def _use_code(self, user: User, code: str) -> bool:
+        """Accepts a code from the app or a recovery code, each of them once."""
+        given = totp.clean_code(code)
+        secret = self._vault.decrypt(user.totp_secret or "", f"totp:{user.id}").decode()
+        step = totp.matching_step(secret, given, user.totp_last_step)
+        if step is not None:
+            user.totp_last_step = step
+            return True
+        digest = sha256_hex(given)
+        if digest in (user.recovery_codes or []):
+            user.recovery_codes = [c for c in user.recovery_codes if c != digest]
+            return True
+        return False
+
+    async def _check_password(self, user: User, password: str) -> None:
+        if user.auth_source == "ldap":
+            try:
+                ok = await self._ldap.authenticate(user.username, password) is not None
+            except LdapUnavailable as exc:
+                raise ServiceUnavailable("the directory server does not answer") from exc
+        else:
+            ok = verify_password(password, user.password_hash)
+        if not ok:
+            raise ValidationFailed("current password is incorrect")
+
+    async def mfa_setup(self, principal: Principal, password: str) -> tuple[str, str]:
+        """A new secret, which counts only once a code from it was entered (``mfa_enable``)."""
+        async with UnitOfWork(self._db) as uow:
+            user = await uow.repo(UserRepository).get_or_404(principal.user_id)
+        if user.totp_secret is not None:
+            raise Conflict("two-step login is already on")
+        await self._check_password(user, password)
+        secret = totp.new_secret()
+        sealed = self._vault.encrypt(secret.encode(), f"totp:{user.id}")
+        await self._redis.set(_MFA_PENDING.format(user.id), sealed, ex=600)
+        return secret, totp.provisioning_uri(secret, user.username)
+
+    async def mfa_enable(self, principal: Principal, ctx: RequestContext, code: str) -> list[str]:
+        sealed = await self._redis.get(_MFA_PENDING.format(principal.user_id))
+        if not sealed:
+            raise Conflict("start again: the secret has expired")
+        secret = self._vault.decrypt(str(sealed), f"totp:{principal.user_id}").decode()
+        step = totp.matching_step(secret, totp.clean_code(code))
+        if step is None:
+            raise ValidationFailed("wrong code: check the clock of the phone")
+        codes = totp.new_recovery_codes()
+        async with UnitOfWork(self._db) as uow:
+            user = await uow.repo(UserRepository).get_or_404(principal.user_id)
+            user.totp_secret, user.totp_last_step = str(sealed), step
+            user.recovery_codes = [sha256_hex(c) for c in codes]
+            await uow.commit()
+        await self._redis.delete(_MFA_PENDING.format(principal.user_id))
+        await self._audit.record(
+            operation="auth.mfa_enable", success=True, principal=principal, ctx=ctx
+        )
+        return codes
+
+    async def mfa_disable(
+        self, principal: Principal, ctx: RequestContext, password: str, code: str
+    ) -> None:
+        async with UnitOfWork(self._db) as uow:
+            user = await uow.repo(UserRepository).get_or_404(principal.user_id)
+        await self._check_password(user, password)
+        async with UnitOfWork(self._db) as uow:
+            user = await uow.repo(UserRepository).get_or_404(principal.user_id)
+            if user.totp_secret is None or not self._use_code(user, code):
+                raise ValidationFailed("wrong or already used code")
+            _clear_mfa(user)
+            await uow.commit()
+        await self._audit.record(
+            operation="auth.mfa_disable", success=True, principal=principal, ctx=ctx
+        )
+
+    async def mfa_reset(
+        self, principal: Principal, ctx: RequestContext, user_id: uuid.UUID
+    ) -> None:
+        """An administrator helps a user who lost the phone and the recovery codes."""
+        async with UnitOfWork(self._db) as uow:
+            user = await uow.repo(UserRepository).get_or_404(user_id)
+            _clear_mfa(user)
+            await uow.commit()
+        await self.revoke_all_for_user(user_id)
+        await self._audit.record(
+            operation="auth.mfa_reset",
+            success=True,
+            principal=principal,
+            ctx=ctx,
+            result_summary=user.username,
+        )
 
     async def _audit_login(
         self, username: str, ctx: RequestContext, success: bool, reason: str | None
@@ -218,3 +374,20 @@ class AuthService:
             is_service_account=user.is_service_account,
         )
         return principal, claims
+
+
+def _clear_mfa(user: User) -> None:
+    user.totp_secret, user.totp_last_step, user.recovery_codes = None, 0, []
+
+
+def _from_directory(person: DirectoryUser) -> User:
+    return User(
+        username=person.username,
+        full_name=(person.full_name or "")[:128] or None,
+        password_hash=hash_password(new_opaque_token("ldap")),  # nobody knows it
+        role=person.role,
+        is_active=True,
+        auth_source="ldap",
+        failed_logins=0,
+        totp_last_step=0,
+    )

@@ -28,7 +28,7 @@ from app.main import create_app
 from app.models.device import Device
 from app.models.monitoring import Alert
 from app.models.nac import Endpoint, EndpointSource, EndpointStatus
-from app.models.network_state import ArpEntry, Interface, MacEntry
+from app.models.network_state import ArpEntry, Interface, MacEntry, Neighbor
 from app.network.reachability import Answer, PortState
 from app.repositories.uow import UnitOfWork
 from app.schemas.auth import UserCreate
@@ -65,7 +65,12 @@ class Plugged(BaseModel):
 
 async def seed(app: FastAPI) -> None:
     services = app.state.services
-    for name, role in (("admin", Role.ADMIN), ("auditor", Role.AUDITOR), ("leaver", Role.ADMIN)):
+    for name, role in (
+        ("admin", Role.ADMIN),
+        ("auditor", Role.AUDITOR),
+        ("leaver", Role.ADMIN),
+        ("twostep", Role.ADMIN),
+    ):
         await services.users.create(
             UserCreate(username=name, password=SecretStr(PASSWORD), role=role)
         )
@@ -124,6 +129,31 @@ async def seed(app: FastAPI) -> None:
                         source=EndpointSource.MAB,
                     )
                 )
+        ids = {
+            d.hostname: d.id for d in await uow.session.scalars(select(Device).order_by(Device.id))
+        }
+        uplink = f"GigabitEthernet0/0/{PORTS}"
+        for hostname, port in (("SW-LIVE-01", 2), ("SW-VLAN-01", 4), ("SW-NAC-01", 6)):
+            uow.session.add(
+                Neighbor(
+                    device_id=ids[hostname],
+                    protocol="lldp",
+                    interface=uplink,
+                    name="SW-CORE-01",
+                    remote_port=f"GigabitEthernet0/0/{port}",
+                )
+            )
+        uow.session.add(
+            Neighbor(
+                device_id=ids["SW-CORE-01"],
+                protocol="cdp",
+                interface=uplink,
+                name="R1-EDGE",
+                remote_port="GigabitEthernet0/0",
+                mgmt_ip="192.0.2.1",
+                platform="Cisco ISR4331",
+            )
+        )
         await uow.commit()
 
 

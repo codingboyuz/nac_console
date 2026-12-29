@@ -52,3 +52,4 @@ class Backup(UuidPkMixin, Base):
     known_good: Mapped[bool] = mapped_column(Boolean, default=False)
     error: Mapped[str | None] = mapped_column(Text)
     change_operation: Mapped[str | None] = mapped_column(String(64))
+    exported_at: Mapped[datetime | None]  # copied to the external storage

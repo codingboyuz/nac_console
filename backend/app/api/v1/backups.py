@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response, status
 
 from app.api.deps import Ctx, Paging, Services, require
-from app.core.exceptions import Forbidden
+from app.core.exceptions import Conflict, Forbidden
 from app.core.rbac import Permission
 from app.domain.identity import Principal
 from app.models.backup import BackupTrigger
@@ -57,6 +57,17 @@ class DriftOut(ApiModel):
     diff: str
 
 
+class StorageOut(ApiModel):
+    enabled: bool
+    host: str | None = None
+    path: str | None = None
+    with_secrets: bool = False
+    waiting: int = 0
+    last_run: datetime | None = None
+    ok: bool | None = None
+    error: str | None = None
+
+
 class RestoreRequest(ChangeRequest):
     rollback_minutes: int | None = 10
 
@@ -64,6 +75,38 @@ class RestoreRequest(ChangeRequest):
 class RestoreResponse(ChangeResponse):
     diff: str
     notes: list[str]
+
+
+async def _storage(services: Services) -> StorageOut:
+    s, export = services.settings, services.backup_export
+    if not export.enabled:
+        return StorageOut(enabled=False)
+    state = await export.state()
+    return StorageOut(
+        enabled=True,
+        host=s.backup_sftp_host,
+        path=s.backup_sftp_path,
+        with_secrets=s.backup_export_secrets,
+        waiting=await export.waiting(),
+        last_run=datetime.fromisoformat(state.at) if state else None,
+        ok=state.ok if state else None,
+        error=state.error if state else None,
+    )
+
+
+@router.get("/storage", response_model=StorageOut, summary="State of the external copies")
+async def storage(services: Services, _: CanRead) -> StorageOut:
+    return await _storage(services)
+
+
+@router.post("/storage/run", response_model=StorageOut, summary="Copy to the external storage now")
+async def storage_run(
+    services: Services, _: Annotated[Principal, Depends(require(Permission.SETTINGS_WRITE))]
+) -> StorageOut:
+    if not services.backup_export.enabled:
+        raise Conflict("external storage is not configured")
+    await services.backup_export.run()
+    return await _storage(services)
 
 
 @device_router.post(

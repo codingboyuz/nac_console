@@ -248,3 +248,19 @@ button.port:hover {
     box-shadow: 0 0 6px #3ddc8499;
   }
 }
+
+/* On paper only the page itself: no menu, top bar or buttons. */
+@media print {
+  aside,
+  nav,
+  header.sticky,
+  button {
+    display: none !important;
+  }
+  .lg\:pl-64 {
+    padding-left: 0 !important;
+  }
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+}

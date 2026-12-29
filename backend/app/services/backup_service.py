@@ -51,7 +51,7 @@ class RestoreResult:
     notes: tuple[str, ...]
 
 
-def _aad(backup_id: uuid.UUID) -> str:
+def backup_aad(backup_id: uuid.UUID) -> str:
     return f"backup:{backup_id}"
 
 
@@ -132,7 +132,7 @@ class BackupService:
             platform=adapter_of(device).platform.value,
             vrp_version=device.vrp_version,
             content=cfg.sanitize(text),
-            content_ciphertext=self._vault.encrypt(normalized.encode(), _aad(backup_id)),
+            content_ciphertext=self._vault.encrypt(normalized.encode(), backup_aad(backup_id)),
             key_id=self._vault.active_kid,
             change_operation=change_operation,
         )
@@ -252,7 +252,7 @@ class BackupService:
     def original(self, row: Backup) -> str:
         if not row.content_ciphertext:
             raise Conflict("backup has no stored content")
-        return self._vault.decrypt(row.content_ciphertext, _aad(row.id)).decode()
+        return self._vault.decrypt(row.content_ciphertext, backup_aad(row.id)).decode()
 
     # --- guarded restore ---------------------------------------------------------------------
     async def restore(

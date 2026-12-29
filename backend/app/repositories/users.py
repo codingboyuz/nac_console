@@ -17,8 +17,9 @@ class UserRepository(Repository[User]):
     sortable = {"username": User.username, "created_at": User.created_at, "role": User.role}
     filterable = {"role": User.role, "is_active": User.is_active}
 
-    async def by_username(self, username: str) -> User | None:
-        result = await self.session.execute(select(User).where(User.username == username))
+    async def by_username(self, username: str, *, lock: bool = False) -> User | None:
+        stmt = select(User).where(User.username == username)
+        result = await self.session.execute(stmt.with_for_update() if lock else stmt)
         return result.scalar_one_or_none()
 
 

@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { BackupStorageCard } from "@/components/backup-storage";
 import { BackupTable } from "@/components/backup-table";
 import { Card, ErrorBox, Loading, PageHeader, Pagination, Select } from "@/components/ui";
 import { useAllDevices } from "@/hooks/use-devices";
@@ -23,6 +24,7 @@ export default function BackupsPage() {
   return (
     <>
       <PageHeader title="Backuplar" subtitle="Shifrlangan, deduplikatsiyalangan konfiguratsiya nusxalari" />
+      <BackupStorageCard />
       <Card bodyClassName="p-0">
         <div className="flex gap-2 border-b border-slate-200 p-3">
           <Select className="w-64" value={deviceId} onChange={(e) => { setDeviceId(e.target.value); setOffset(0); }}>

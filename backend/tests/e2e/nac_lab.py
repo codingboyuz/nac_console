@@ -18,6 +18,7 @@ class PluggableSwitch:
         self.plugged: dict[str, list[str]] = {UPLINK: ["00:11:22:33:44:55"]}
         self.silent: set[str] = set()
         self.arp: dict[str, str] = {}
+        self.cdp = ""
         self.render()
 
     def emulator(self) -> CiscoIosEmulator:
@@ -86,5 +87,6 @@ class PluggableSwitch:
                 "show interfaces": CRLF.join(detail),
                 "show mac address-table": CRLF.join(table),
                 "show ip arp": CRLF.join(arp),
+                "show cdp neighbors detail": self.cdp.replace("\n", CRLF),
             }
         )

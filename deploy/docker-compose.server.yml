@@ -2,6 +2,7 @@
 # deploy/install.sh lists it in COMPOSE_FILE (backend/.env); paths are relative to backend/.
 services:
   backend:
+    volumes: ["./certs:/certs:ro"]  # CA of the LDAP server, see INSTALL.md 7.6
     # SNMP traps arrive on the standard port 162; the process itself is unprivileged.
     # Copies of DHCP requests (ip helper-address) arrive on 67; they are only read, never answered.
     ports: !override ["127.0.0.1:8000:8000", "${TRAP_PORT:-162}:1162/udp", "${DHCP_PORT:-67}:1067/udp"]

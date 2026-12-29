@@ -3,6 +3,7 @@ import {
   Archive,
   Cable,
   BellRing,
+  FileText,
   Fingerprint,
   KeyRound,
   History,
@@ -14,6 +15,7 @@ import {
   ScrollText,
   Search,
   Server,
+  Share2,
   ShieldCheck,
   Users,
   Waypoints,
@@ -32,6 +34,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { href: "/devices", label: "Qurilmalar", icon: Server, perm: P.DEVICES_READ },
       { href: "/switch-ports", label: "Switch portlar", icon: Cable, perm: P.DEVICES_READ },
+      { href: "/topology", label: "Tarmoq xaritasi", icon: Share2, perm: P.DEVICES_READ },
       { href: "/monitoring", label: "Monitoring", icon: Activity, perm: P.MONITORING_READ },
       { href: "/alerts", label: "Ogohlantirishlar", icon: BellRing, perm: P.ALERTS_READ },
       { href: "/jobs", label: "Vazifalar", icon: ListChecks, perm: P.JOBS_READ },
@@ -56,6 +59,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { href: "/credentials", label: "Credentiallar", icon: KeyRound, perm: P.DEVICES_READ },
       { href: "/users", label: "Foydalanuvchilar", icon: Users, perm: P.USERS_READ },
+      { href: "/reports", label: "Hisobotlar", icon: FileText, perm: P.DEVICES_READ },
       { href: "/audit", label: "Audit jurnali", icon: ScrollText, perm: P.AUDIT_READ },
     ],
   },
