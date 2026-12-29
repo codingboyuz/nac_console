@@ -186,6 +186,8 @@ P
   env_default NAC_SYNC_ENABLED true
   env_default DHCP_PROBE_PORT 1067
   env_default DHCP_PORT 67
+  env_default TACACS_SECRET "$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+  env_default TACACS_PORT 49
   env_set INTERNAL_ALLOWED_NETWORKS "127.0.0.1/32,172.28.0.50/32"
   env_set CONTROLLER_IPS "$IP"
   env_set RADIUS_CLIENT_SUBNETS "$SUBNETS"
@@ -225,6 +227,7 @@ write_radius() {
   install -d -m 750 "$RADIUS/certs"
   install -d -m 700 "$RADIUS/ca-private"
   make_certs
+  NAC_RADIUS_DIR=$RADIUS "$ROOT/deploy/radius-cert.sh" init
   {
     echo "# deploy/install.sh yaratadi: qo'lda o'zgartirmang."
     echo "# Tarmoq qo'shish: sudo ./deploy/install.sh --subnets 192.0.2.0/24,198.51.100.0/24"
@@ -239,7 +242,7 @@ write_radius() {
   fi
   chown -R "root:$RADIUS_GID" "$RADIUS/certs" "$RADIUS/users" "$RADIUS/clients.conf"
   chmod 640 "$RADIUS"/certs/* "$RADIUS/users" "$RADIUS/clients.conf"
-  chmod 600 "$RADIUS"/ca-private/*
+  chmod -R u=rwX,go= "$RADIUS/ca-private"
   ok "clients.conf, users, sertifikatlar: deploy/state/radius/"
 }
 
@@ -301,6 +304,17 @@ free_ports() {  # portlarni serverdagi boshqa dasturlardan bo'shatadi; o'z konte
   fi
 }
 
+tacacs_port() {  # TACACS+ porti band bo'lsa boshqasi: switch'da "port 4949" deb yoziladi
+  local port owner
+  port=$(env_get TACACS_PORT)
+  [ "$(compose port backend 1049 2>/dev/null | sed 's/.*://')" != "$port" ] || return 0
+  owner=$(port_owner tcp "$port")
+  [ -n "$owner" ] || return 0
+  [ -z "$(port_owner tcp 4949)" ] || die "TCP $port va 4949 portlari band: backend/.env faylida TACACS_PORT ga bo'sh port yozing"
+  env_set TACACS_PORT 4949
+  warn "TCP $port portini \"$owner\" band qilgan, unga tegilmadi: TACACS+ 4949 portida ishlaydi"
+}
+
 start_stack() {
   say "5/6  Dasturni yig'ish va ishga tushirish (birinchi marta 5-15 daqiqa)"
   compose config --quiet
@@ -311,6 +325,7 @@ start_stack() {
   check_radius
   ok "FreeRADIUS konfiguratsiyasi to'g'ri"
   free_ports
+  tacacs_port
   local log; log=$(mktemp)
   if ! compose up -d --no-build --remove-orphans >"$log" 2>&1; then
     compose ps -a

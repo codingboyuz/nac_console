@@ -148,6 +148,48 @@ jobs:
           before=$(sudo sha256sum .env)
           sudo ../deploy/install.sh
           test "$before" = "$(sudo sha256sum .env)"
+      # A certificate opens the network until it is revoked, and only under its own name.
+      - name: EAP-TLS with a client certificate
+        working-directory: .
+        shell: bash
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq eapoltest >/dev/null
+          sudo ./deploy/install.sh --subnets 172.28.0.0/24
+          sudo ./deploy/radius-cert.sh add test-laptop | tee cert.txt
+          pw=$(sed -n 's/^Parol: *//p' cert.txt)
+          sudo cp deploy/state/radius/clients/test-laptop.p12 client.p12
+          sudo cp deploy/state/radius/certs/ca.pem ca.pem
+          sudo chown "$USER" client.p12 ca.pem
+          secret=$(sudo sed -n 's/^RADIUS_SHARED_SECRET=//p' backend/.env)
+          try() {
+            printf 'network={\n key_mgmt=IEEE8021X\n eap=TLS\n identity="%s"\n ca_cert="ca.pem"\n private_key="client.p12"\n private_key_passwd="%s"\n}\n' "$1" "$pw" > eap.conf
+            timeout 30 eapol_test -c eap.conf -a 172.28.0.50 -s "$secret" -t 15 -M 02:00:00:00:00:01 > eap.log 2>&1
+          }
+          try test-laptop || { tail -40 eap.log; (cd backend && sudo docker compose logs --tail 60 freeradius backend); exit 1; }
+          if try somebody-else; then echo "another name was accepted"; exit 1; fi
+          sudo ./deploy/radius-cert.sh list | grep -E 'test-laptop +amalda'
+          sudo ./deploy/radius-cert.sh revoke test-laptop
+          sleep 5
+          if try test-laptop; then echo "a revoked certificate was accepted"; exit 1; fi
+          sudo ./deploy/radius-cert.sh list | grep -E 'test-laptop +bekor'
+      # The whole program is lost and comes back from the file.
+      - name: Backup and restore on an empty server
+        working-directory: .
+        shell: bash
+        run: |
+          sudo ./deploy/backup.sh --dir /var/backups/nac-test --keep 2
+          file=$(sudo find /var/backups/nac-test -name 'nac-*.tar' | tail -1)
+          pass=$(sudo sed -n 's/^parol: //p' deploy/state/admin.txt)
+          (cd backend && sudo docker compose down -v --remove-orphans)
+          sudo rm -rf backend/.env deploy/state
+          if sudo ./deploy/restore.sh "$file"; then echo "no confirmation was asked"; exit 1; fi
+          sudo ./deploy/restore.sh "$file" --yes
+          curl -fsS -o /dev/null -H 'content-type: application/json' \
+            -d "{\"username\":\"admin\",\"password\":\"$pass\"}" http://127.0.0.1:8000/api/v1/auth/login
+          sudo ./deploy/radius-cert.sh list | grep -E 'test-laptop +bekor'
+          sudo ./deploy/backup.sh --dir /var/backups/nac-test --every 1h
+          systemctl is-active nac-console-backup.timer
+          sudo ./deploy/backup.sh --every off
 
   frontend:
     runs-on: ubuntu-24.04

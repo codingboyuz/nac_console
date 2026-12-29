@@ -732,6 +732,43 @@ Keyin `sudo bash deploy/install.sh` va panelda **Foydalanuvchilar → Aloqani te
 
 ---
 
+### 7.8 Switch CLI'siga panel hisobi bilan kirish (TACACS+)
+
+Xodimlar switch'ga SSH orqali panel (yoki LDAP) login-paroli bilan kiradi. `ADMIN` va `NETWORK_ADMIN` hamma buyruqni yoza
+oladi, qolgan rollar faqat ko'rish buyruqlarini. Yozilgan har buyruq **Audit jurnali** ga tushadi (`tacacs.command`).
+
+> **Avval shuni qiling, aks holda panel switch'ga kira olmay qoladi.** Panel switch'ga kiradigan login (Credentiallar
+> bo'limidagisi) endi TACACS+ da tekshiriladi. **Foydalanuvchilar** da aynan shu login va parol bilan, `NETWORK_ADMIN`
+> rolida foydalanuvchi yarating. Unga ikki bosqichli kirishni yoqmang.
+
+Kalit: `sudo grep TACACS_ /opt/nac_console/backend/.env`. Switch panelda ro'yxatda bo'lishi va so'rovni o'sha IP'dan yuborishi shart.
+
+**Cisco IOS.** Ochiq seansni yopmang: ikkinchi oynada kirib ko'rganingizdan keyingina yoping.
+
+```
+aaa new-model
+tacacs server NAC
+ address ipv4 192.0.2.10
+ key KALIT
+aaa group server tacacs+ NAC-T
+ server name NAC
+ ip tacacs source-interface Vlan99
+aaa authentication login default group NAC-T local
+aaa authorization exec default group NAC-T local if-authenticated
+aaa authorization commands 1 default group NAC-T if-authenticated
+aaa authorization commands 15 default group NAC-T if-authenticated
+aaa accounting commands 1 default start-stop group NAC-T
+aaa accounting commands 15 default start-stop group NAC-T
+```
+
+`Vlan99` o'rniga switch'ning boshqaruv interfeysini yozing. Oxiridagi `local` server o'chib qolganda switch'dagi mahalliy
+hisob bilan kirish uchun: uni o'chirmang. Ikki bosqichli kirish yoqilgan xodim parolning ortidan 6 xonali kodni ham
+qo'shib yozadi (`parol123456`). `.env` da `TACACS_PORT=4949` bo'lsa, `address` dan keyin `port 4949` qo'shing.
+
+Huawei'da shu protokol `hwtacacs-server template` orqali sozlanadi. Haqiqiy Huawei va Cisco'da hali sinalmagan.
+
+---
+
 ## 8. Foydalanuvchilar va qurilmalar
 
 ### 8.1 Login-parol bilan kiruvchilar (802.1X)
@@ -767,6 +804,22 @@ Printer va kameralar (MAB) uchun login kerak emas, faqat MAC'ni ro'yxatdan o'tka
    Ichki usul **EAP-MSCHAP v2**; domen bo'lmasa "Automatically use my Windows logon" ni o'chiring.
 
 `ca-private/ca.key` ni **hech kimga bermang**. Kompyuterga faqat `ca.pem` kerak.
+
+### 8.4 Parolsiz kirish: sertifikat (EAP-TLS)
+
+```bash
+cd /opt/nac_console
+sudo ./deploy/radius-cert.sh add ali-laptop       # .p12 fayl va uning paroli
+sudo ./deploy/radius-cert.sh list
+sudo ./deploy/radius-cert.sh revoke ali-laptop    # qurilma yo'qolsa
+```
+
+1. `.p12` faylni kompyuter yoki telefonga xavfsiz yo'l bilan ko'chiring, parolini kiritib o'rnating.
+2. Windows'da 8.3 dagi qadamlar, faqat usul: **Smart Card or other certificate**.
+3. Foydalanuvchi nomi so'ralsa, sertifikat nomini yozing (`ali-laptop`): boshqa nom rad etiladi.
+4. Serverdagi `.p12` faylni o'chiring: `sudo rm deploy/state/radius/clients/ali-laptop.p12`.
+
+Sertifikat 365 kun amal qiladi. CA kaliti faqat serverda, root'da turadi, shuning uchun bu ish paneldan emas, buyruq bilan qilinadi.
 
 ---
 
@@ -903,29 +956,24 @@ sudo git pull
 sudo ./deploy/install.sh
 ```
 
-**Zaxira.** Uchalasi birga kerak: `.env` dagi `CREDENTIAL_KEYS` yo'qolsa, bazadagi switch parollarini **ochib bo'lmaydi**.
-
-```bash
-cd /opt/nac_console/backend
-sudo sh -c 'umask 077; mkdir -p /root/nac-backup
-docker compose exec -T postgres pg_dump -U nac -Fc nac > /root/nac-backup/nac.dump
-cp .env /root/nac-backup/
-tar czf /root/nac-backup/state.tgz -C ../deploy state'
-```
-
-**Tiklash** (yangi serverda, 2.1 dan keyin):
+**Zaxira.** Baza, `.env` (kalitlar) va RADIUS sertifikatlari bitta faylga yoziladi:
 
 ```bash
 cd /opt/nac_console
-sudo cp /root/nac-backup/.env backend/.env
-sudo tar xzf /root/nac-backup/state.tgz -C deploy
-cd backend
-sudo docker compose up -d postgres && sleep 10
-sudo sh -c 'docker compose exec -T postgres pg_restore -U nac -d nac --clean --if-exists < /root/nac-backup/nac.dump'
-cd .. && sudo ./deploy/install.sh
+sudo ./deploy/backup.sh                    # hozir: /var/backups/nac-console, oxirgi 14 tasi saqlanadi
+sudo ./deploy/backup.sh --every 1d         # har kuni o'zi
+sudo ./deploy/backup.sh --every off        # to'xtatish
 ```
 
-Server IP'si o'zgargan bo'lsa, oxirgi buyruqqa `--ip` va `--subnets` ni qo'shing.
+Faylda hamma parol va kalitlar bor: uni faqat root o'qiydi, begona joyga qo'ymang.
+
+**Tiklash** (shu serverda yoki 2-bo'lim bo'yicha o'rnatilgan yangi serverda):
+
+```bash
+sudo ./deploy/restore.sh /var/backups/nac-console/nac-XXXXXXXX-XXXXXX.tar --yes
+```
+
+Serverdagi hozirgi baza zaxiradagisi bilan **almashadi**. IP o'zgargan bo'lsa, `--ip` va `--subnets` ni qo'shing.
 
 **To'xtatish va o'chirish**
 
@@ -963,3 +1011,23 @@ BACKUP_SFTP_PATH=nac-backups
 Fayllarda parollar yashirilgan bo'ladi. Switch'ni faqat shu fayldan to'liq tiklash kerak bo'lsa,
 `BACKUP_EXPORT_SECRETS=true` yozing: unda o'sha papkani begonalardan himoya qiling.
 Bu dastur bazasining zaxirasi emas, 12-bo'limdagi `pg_dump` baribir kerak.
+
+### 12.2 Zaxira server (asosiysi buzilsa)
+
+Ikkinchi serverga dasturni o'rnating (2-bo'lim) va to'xtatib qo'ying: `cd /opt/nac_console/backend && sudo docker compose stop`.
+
+Asosiy serverda (root'ning SSH kaliti zaxira serverda bo'lsin):
+
+```bash
+sudo ./deploy/backup.sh --every 15min --to root@192.0.2.21:/var/backups/nac-console
+```
+
+Asosiy server ishdan chiqsa, uni tarmoqdan uzing, zaxira serverga **o'sha IP'ni** bering va:
+
+```bash
+cd /opt/nac_console
+sudo ./deploy/restore.sh "$(ls -1 /var/backups/nac-console/nac-*.tar | tail -1)" --ip SERVER_IP --yes
+```
+
+Bu avtomatik almashish emas: o'tkazishni odam boshlaydi va oxirgi nusxadan keyingi o'zgarishlar (15 daqiqagacha) yo'qoladi.
+Ikkala serverni bir vaqtda ishlatmang: ikkalasi ham portlarni boshqarishga urinadi.

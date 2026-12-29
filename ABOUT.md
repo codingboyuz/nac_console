@@ -47,7 +47,10 @@ kamera yoki "?" (hali aniqlanmagan). Tur MAC, DHCP so'rovi va ochiq portlarga qa
 **Hisobotlar.** Uzilishlar, o'zgarishlar, portlar bandligi va boshqalar, CSV va PDF. Switch backuplari boshqa
 serverga ham SFTP orqali yoziladi.
 
-**Kirish.** Ikki bosqichli kirish (telefon ilovasi) va Active Directory / LDAP hisoblari.
+**Kirish.** Ikki bosqichli kirish (telefon ilovasi) va Active Directory / LDAP hisoblari. Switch CLI'siga ham shu
+hisob bilan kiriladi (TACACS+), yozilgan buyruqlar jurnalga tushadi. Kompyuterlar uchun shaxsiy sertifikatlar (EAP-TLS).
+
+**Zaxira server.** Butun dastur bitta faylga olinadi va ikkinchi serverda bitta buyruq bilan ko'tariladi.
 
 **Xavfsizlik.** 5 ta rol, qurilma guruhlari bo'yicha cheklov, shifrlangan parollar (AES-256-GCM), SSH kalitini
 eslab qolish, xavfli buyruqlar uchun alohida tasdiq.

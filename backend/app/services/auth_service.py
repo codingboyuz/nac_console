@@ -76,6 +76,31 @@ class AuthService:
     async def login(
         self, username: str, password: str, ctx: RequestContext, code: str | None = None
     ) -> TokenPair:
+        _, pair = await self._sign_in(username, password, ctx, code, issue=True)
+        assert pair is not None  # noqa: S101  # nosec B101 - asked for
+        return pair
+
+    async def device_login(self, username: str, password: str, ctx: RequestContext) -> User:
+        """Sign-in on the command line of a switch (TACACS+). There is one prompt only: with
+        two-step login on, the 6 digits are typed right after the password."""
+        async with UnitOfWork(self._db) as uow:
+            users = uow.repo(UserRepository)
+            user = await users.by_username(username) or await users.by_username(username.lower())
+        code = None
+        if user is not None and user.totp_secret is not None:
+            password, code = password[: -totp.DIGITS], password[-totp.DIGITS :]
+        user, _ = await self._sign_in(username, password, ctx, code or None, issue=False)
+        return user
+
+    async def _sign_in(
+        self,
+        username: str,
+        password: str,
+        ctx: RequestContext,
+        code: str | None,
+        *,
+        issue: bool,
+    ) -> tuple[User, TokenPair | None]:
         now = datetime.now(UTC)
         async with UnitOfWork(self._db) as uow:
             users = uow.repo(UserRepository)
@@ -122,10 +147,11 @@ class AuthService:
             user.last_login_at = now
             if is_local and needs_rehash(user.password_hash):
                 user.password_hash = hash_password(password)
-            pair, _ = await self._issue(uow, user, uuid.uuid4(), ctx)
+            pair = (await self._issue(uow, user, uuid.uuid4(), ctx))[0] if issue else None
             await uow.commit()
-        await self._audit_login(username, ctx, True, None)
-        return pair
+        if issue:  # a switch writes its own, more telling record
+            await self._audit_login(username, ctx, True, None)
+        return user, pair
 
     async def _ask_directory(
         self, username: str, password: str, user: User | None, ctx: RequestContext

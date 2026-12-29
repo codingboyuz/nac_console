@@ -7,7 +7,11 @@ eap {
 	tls-config tls-common {
 		private_key_file = /etc/raddb/nac-certs/server.key
 		certificate_file = /etc/raddb/nac-certs/server.pem
-		ca_file = /etc/raddb/nac-certs/ca.pem
+		# The CA together with the list of revoked certificates (deploy/radius-cert.sh).
+		ca_file = /etc/raddb/nac-certs/ca-crl.pem
+		check_crl = yes
+		# A certificate is good for its own name only.
+		check_cert_cn = "%{User-Name}"
 		cipher_list = "DEFAULT"
 		cipher_server_preference = no
 		tls_min_version = "1.2"

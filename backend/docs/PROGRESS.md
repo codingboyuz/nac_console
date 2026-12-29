@@ -363,6 +363,15 @@ Re-read at the start of every session.
 - Codes (`guest_vouchers`, only the hash is kept), public page `/guest`, `endpoints.guest_until`;
   the sync leader takes guests out of NAC when their time is over.
 
+### Phase 24 - TACACS+, client certificates, backup and standby
+- `network/tacacs.py`, `services/tacacs_service.py`: authentication (ASCII, PAP), exec and command
+  authorization by role, command accounting into the audit log. Tested with the independent client
+  library `tacacs_plus`, not with a real switch.
+- `deploy/radius-cert.sh`: EAP-TLS certificates of the RADIUS CA with revocation; CI proves it with
+  `eapol_test`.
+- `deploy/backup.sh`, `deploy/restore.sh`: the whole program in one file, timer, copy to a standby
+  server. Taking over is started by hand; there is no automatic failover.
+
 ## Open issues
 - Docker / compose cannot be executed on the build host (no Docker). See ASSUMPTIONS A1.
 - A real Celery worker against a real Redis broker was not run on the build host (no Redis); the task runs eagerly in tests.

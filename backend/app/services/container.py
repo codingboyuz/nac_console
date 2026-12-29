@@ -53,6 +53,7 @@ from app.services.routing_service import RoutingService
 from app.services.settings_service import SettingsService
 from app.services.stp_service import StpService
 from app.services.switch_ports import SwitchPortService
+from app.services.tacacs_service import TacacsServer
 from app.services.topology_service import TopologyService
 from app.services.user_service import UserService
 from app.services.vlan_service import VlanService
@@ -118,6 +119,7 @@ class ServiceContainer:
     ldap: LdapDirectory
     reports: ReportService
     guests: GuestService
+    tacacs: TacacsServer
     backup_export: BackupExporter
     inline_dispatcher: InlineDispatcher | None = None
 
@@ -223,6 +225,7 @@ class ServiceContainer:
             topology=topology,
             ldap=ldap,
             reports=ReportService(db),
+            tacacs=TacacsServer(settings, db, auth, audit),
             guests=GuestService(db, audit, nac_devices),
             backup_export=BackupExporter(settings, db, redis, vault),
             switch_ports=SwitchPortService(db, audit),

@@ -120,6 +120,9 @@ class Settings(BaseSettings):
     dhcp_probe_port: int = Field(default=0, ge=0, le=65535)  # UDP; 0 turns the listener off
 
     # --- alerting channels -------------------------------------------------------------
+    # TACACS+ for the command line of switches; off without a secret
+    tacacs_port: int = Field(default=1049, ge=0, le=65535)  # TCP, published as 49
+    tacacs_secret: SecretStr | None = None
     # Copies of configuration backups on another machine over SFTP (empty host = off)
     backup_sftp_host: str | None = None
     backup_sftp_port: int = 22

@@ -60,10 +60,12 @@ def create_app(
         app.state.services = ServiceContainer.build(settings, app.state.db, app.state.redis)
         await app.state.services.watch.start()
         await app.state.services.nac_sync.start()
+        await app.state.services.tacacs.start()
         log.info("startup", environment=settings.environment.value)
         try:
             yield
         finally:
+            await app.state.services.tacacs.stop()
             await app.state.services.watch.stop()
             await app.state.services.nac_sync.stop()
             await app.state.services.aclose()

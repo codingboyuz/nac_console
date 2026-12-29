@@ -107,6 +107,18 @@ groups (out-of-scope objects return 404).
   request came from; blocked devices stay blocked. Whoever can forge the address of another unknown
   device in the isolation VLAN can only admit that device, using up a valid code.
 
+## TACACS+
+- Only the addresses of registered switches are answered, packets without obfuscation are refused.
+  The MD5 obfuscation of the protocol is weak: keep it inside the management network.
+- Level 15 for ADMIN and NETWORK_ADMIN; other roles run single read-only commands that do not show
+  the configuration. Group scope, lockout and two-step login apply as in the console.
+- Commands are written to the audit log with secrets masked.
+
+## Client certificates and full backups
+- The CA key stays on the server, readable by root only, and never enters a container. A certificate
+  works for its own name only and is refused once revoked.
+- Files of `deploy/backup.sh` hold every key and password of the installation (mode 600).
+
 ## NAC fail-open vs fail-closed
 
 If the policy engine cannot decide (database outage, internal error) the backend answers
