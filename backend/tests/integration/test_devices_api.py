@@ -81,6 +81,9 @@ async def test_device_crud_filter_sort(client: AsyncClient, auth_headers: Any) -
     assert [d["hostname"] for d in body["items"]] == ["SW-13", "SW-11"]
     assert (await client.get("/api/v1/devices?tag=campus", headers=headers)).json()["total"] == 3
     assert (await client.get("/api/v1/devices?q=sw-12", headers=headers)).json()["total"] == 1
+    for q, total in (("192.0.2.12", 1), ("192.0.2.1", 3), ("192.0.2.99", 0), ("32", 0)):
+        found = await client.get(f"/api/v1/devices?q={q}", headers=headers)
+        assert found.json()["total"] == total, q
     assert (await client.get("/api/v1/devices?sort=password", headers=headers)).status_code == 422
     dup = await client.post("/api/v1/devices", json=_device("192.0.2.11"), headers=headers)
     assert dup.status_code == 409

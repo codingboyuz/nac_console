@@ -34,6 +34,7 @@ test("a new switch is added and can be found by its address", async ({ page }) =
 
   await page.getByPlaceholder("Qurilma, IP yoki MAC qidirish...").fill(ip);
   await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`/devices?q=${ip}`); // before that, the full list also shows it
   await expect(page.getByRole("link", { name: `SW-NEW-${id}` })).toBeVisible();
   await expect(page.getByRole("link", { name: "SW-CORE-01" })).toHaveCount(0);
 });

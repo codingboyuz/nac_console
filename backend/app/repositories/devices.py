@@ -37,8 +37,11 @@ class DeviceRepository(Repository[Device]):
         if scope:
             stmt = stmt.where(Device.group_id.in_(scope))
         if q:
+            # PostgreSQL shows an address as text with its mask: a search for "32" is not for "/32".
+            address = func.replace(func.replace(cast(Device.mgmt_ip, Text), "/32", ""), "/128", "")
             stmt = stmt.where(
                 or_(
+                    address.icontains(q, autoescape=True),
                     Device.hostname.icontains(q, autoescape=True),
                     Device.site.icontains(q, autoescape=True),
                 )
