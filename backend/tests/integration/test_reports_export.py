@@ -105,7 +105,7 @@ async def test_reports(client: Any, lab: dict[str, Any], auth_headers: Any) -> N
 
     assert ["SW-1", 3, 1, 1, 1, 33] in await rows("ports")
     day = (NOW - timedelta(days=1)).isoformat()
-    first = (await rows("outages", start=day))[0]
+    first = (await rows("outages", start=day, end=NOW.isoformat()))[0]
     assert (first[0], first[1], first[2]) == ("SW-1", 1, 120)
     assert first[3] == pytest.approx(91.67, abs=0.05)
     assert {r[0]: r[3] for r in await rows("backups")} == {"SW-1": 0, "../SW 2": 1}
