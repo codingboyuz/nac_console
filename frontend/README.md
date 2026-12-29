@@ -13,6 +13,10 @@ npm run dev                     # http://localhost:3000
 ```
 
 Production: `npm run build && npm start`. Checks: `npm run lint`, `npm run typecheck`.
+Browser tests: `npx playwright install chromium` once, then `npm run test:e2e`. They build the
+console and drive it in Chromium against the real API with emulated switches and a throwaway
+database (`backend/tests/browser_server.py`, needs `uv`); no switch, Docker or Redis is involved.
+A failed test leaves its screenshot and trace in `test-results/`.
 After the backend API changes: `npm run gen:api` (regenerates `src/lib/api-schema.ts` from
 `../backend/openapi.json`).
 

@@ -1,0 +1,110 @@
+import { expect, test } from "@playwright/test";
+import { PASSWORD, SIGNED_OUT, openDevice, signIn } from "./support";
+
+// Names differ on every run, for a backend that is still running from the last one.
+const unique = () => Date.now().toString(36);
+
+test("the header search also works on the page it leads to", async ({ page }) => {
+  const search = page.getByPlaceholder("Qurilma, IP yoki MAC qidirish...");
+  await page.goto("/devices?q=SW-VLAN");
+  await expect(page.getByRole("link", { name: "SW-VLAN-01" })).toBeVisible();
+  await search.fill("SW-CORE");
+  await search.press("Enter");
+  await expect(page.getByRole("link", { name: "SW-CORE-01" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "SW-VLAN-01" })).toHaveCount(0);
+
+  for (const mac of ["02:00:5e:10:00:01", "02:00:5e:10:00:02"]) {
+    await search.fill(mac);
+    await search.press("Enter");
+    await expect(page.getByPlaceholder("00e0-fc12-3456")).toHaveValue(mac);
+  }
+});
+
+test("a new switch is added and can be found by its address", async ({ page }) => {
+  const id = unique();
+  const ip = `10.0.${Math.floor(Math.random() * 250)}.${1 + Math.floor(Math.random() * 250)}`;
+  await page.goto("/devices");
+  await page.getByRole("button", { name: "Qurilma qo'shish" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Hostname *").fill(`SW-NEW-${id}`);
+  await form.getByLabel("Boshqaruv IP *").fill(ip);
+  await form.getByLabel("CLI credential").selectOption({ label: "switch-ssh" });
+  await form.getByRole("button", { name: "Saqlash" }).click();
+  await expect(form).toHaveCount(0);
+
+  await page.getByPlaceholder("Qurilma, IP yoki MAC qidirish...").fill(ip);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("link", { name: `SW-NEW-${id}` })).toBeVisible();
+  await expect(page.getByRole("link", { name: "SW-CORE-01" })).toHaveCount(0);
+});
+
+test("a VLAN is previewed, created and deleted on the switch", async ({ page }) => {
+  await openDevice(page, "SW-VLAN-01");
+  await page.getByRole("tab", { name: "VLAN" }).click();
+  const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: "345", exact: true }) });
+  const dialog = page.getByRole("dialog");
+  await expect(page.getByRole("cell", { name: "1", exact: true }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "VLAN yaratish" }).click();
+  await dialog.getByLabel("VLAN ID(lar)").fill("345");
+  await dialog.getByRole("button", { name: "Preview (dry-run)" }).click();
+  await expect(dialog.getByText(/vlan (batch )?345/).first()).toBeVisible();
+  await expect(row).toHaveCount(0); // the preview changed nothing
+  await dialog.getByRole("button", { name: "Qo'llash" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row).toBeVisible();
+
+  await row.getByRole("button").last().click();
+  await expect(dialog.getByText("undo vlan").first()).toBeVisible();
+  await dialog.getByRole("button", { name: "Qo'llash" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row).toHaveCount(0);
+});
+
+test("the terminal shows the answer of the switch", async ({ page }) => {
+  await openDevice(page, "SW-CORE-01");
+  await page.getByRole("tab", { name: "Terminal" }).click();
+  await page.getByPlaceholder("display ...").fill("display version");
+  await page.getByRole("button", { name: "Bajarish" }).click();
+  await expect(page.getByText(/VRP \(R\) software/)).toBeVisible();
+});
+
+test("a dangerous command waits for a reason", async ({ page }) => {
+  await openDevice(page, "SW-CORE-01");
+  await page.getByRole("tab", { name: "Terminal" }).click();
+  await page.getByPlaceholder("display ...").fill("reboot");
+  await page.getByRole("button", { name: "Bajarish" }).click();
+  const run = page.getByRole("button", { name: "Tasdiqlash va bajarish" });
+  await expect(run).toBeDisabled();
+  await page.getByLabel("Audit sababi (majburiy)").fill("CHG-1");
+  await expect(run).toBeEnabled();
+  await page.getByRole("button", { name: "Bekor qilish" }).click();
+  await expect(run).toHaveCount(0);
+});
+
+test("an acknowledged alert leaves the open list", async ({ page }) => {
+  await page.goto("/alerts");
+  const alert = page.getByRole("row").filter({ hasText: "SW-CORE-01: high cpu" });
+  await alert.getByRole("button", { name: "Qabul qilish" }).click();
+  await expect(alert).toHaveCount(0);
+  await page.getByRole("button", { name: /Tasdiqlangan/ }).click();
+  await expect(alert).toBeVisible();
+});
+
+test("a new user can sign in with the given role", async ({ page, browser }) => {
+  const username = `operator-${unique()}`;
+  await page.goto("/users");
+  await page.getByRole("button", { name: "Foydalanuvchi", exact: true }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Foydalanuvchi nomi").fill(username);
+  await form.getByLabel("Parol").fill(PASSWORD);
+  await form.getByRole("combobox").selectOption("OPERATOR");
+  await form.getByRole("button", { name: "Saqlash" }).click();
+  await expect(page.getByRole("row").filter({ hasText: username })).toContainText("Operator");
+
+  const other = await browser.newContext({ storageState: SIGNED_OUT });
+  const theirs = await other.newPage();
+  await signIn(theirs, username);
+  await expect(theirs.getByRole("link", { name: "Foydalanuvchilar" })).toHaveCount(0);
+  await other.close();
+});

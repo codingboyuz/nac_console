@@ -98,6 +98,7 @@ cd backend
 uv sync --all-groups
 JOB_DISPATCH=inline uv run uvicorn app.main:create_app --factory --reload
 uv run pytest                    # embedded PostgreSQL + fakeredis, no devices needed
+cd ../frontend && npm run test:e2e   # the console in a real browser (see frontend/README.md)
 ```
 
 ## Documentation
