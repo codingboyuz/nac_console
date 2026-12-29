@@ -77,6 +77,9 @@ class VlanService(L2Base):
         out = await self._collection.query(device, Q.VLANS, principal)
         return {v.vlan_id: v.name for v in adapter_of(device).parsers.parse_vlans(out)}
 
+    async def exists(self, principal: Principal, device: Device, vlan_id: int) -> bool:
+        return vlan_id in await self._existing(principal, device)
+
     async def plan_create(
         self, principal: Principal, device: Device, vlans: dict[int, str | None]
     ) -> ConfigPlan:

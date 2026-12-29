@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import os
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +28,7 @@ from app.main import create_app
 from app.models.device import Device
 from app.models.monitoring import Alert
 from app.models.nac import Endpoint, EndpointSource, EndpointStatus
-from app.models.network_state import Interface
+from app.models.network_state import ArpEntry, Interface, MacEntry
 from app.network.reachability import Answer, PortState
 from app.repositories.uow import UnitOfWork
 from app.schemas.auth import UserCreate
@@ -43,6 +44,7 @@ SWITCHES = {
     "SW-CORE-01": "192.0.2.10",
     "SW-LIVE-01": "192.0.2.11",
     "SW-VLAN-01": "192.0.2.12",
+    "SW-NAC-01": "192.0.2.13",
 }
 
 
@@ -52,6 +54,13 @@ class SwitchState(BaseModel):
 
 class PortUp(BaseModel):
     up: bool
+
+
+class Plugged(BaseModel):
+    mac: str
+    ip: str | None = None
+    hostname: str | None = None
+    vendor_class: str | None = None
 
 
 async def seed(app: FastAPI) -> None:
@@ -146,6 +155,39 @@ def add_controls(app: FastAPI, lab: FakeLab) -> None:
         await app.state.services.events.emit(
             "interfaces_changed", device_id=device_id, interfaces=[name]
         )
+
+    @app.post("/test/switches/{hostname}/ports/{number}/devices", include_in_schema=False)
+    async def plug(hostname: str, number: int, body: Plugged) -> None:
+        """A device was connected: what the next reading of the switch finds."""
+        services, name = app.state.services, f"GigabitEthernet0/0/{number}"
+        now = datetime.now(UTC)
+        async with UnitOfWork(app.state.db) as uow:
+            s = uow.session
+            device = await s.scalar(select(Device).where(Device.hostname == hostname))
+            assert device is not None
+            interface = await s.scalar(
+                select(Interface).where(Interface.device_id == device.id, Interface.name == name)
+            )
+            assert interface is not None
+            interface.oper_up = True
+            s.add(
+                MacEntry(
+                    device_id=device.id,
+                    mac=body.mac,
+                    vlan=1,
+                    interface=name,
+                    entry_type="dynamic",
+                    first_seen=now,
+                    last_seen=now,
+                )
+            )
+            if body.ip:
+                s.add(ArpEntry(device_id=device.id, ip=body.ip, mac=body.mac, entry_type="dynamic"))
+            await uow.commit()
+        await services.nac_devices.remember(
+            body.mac, hostname=body.hostname, vendor_class=body.vendor_class
+        )
+        await services.nac_devices.observe(device)
 
 
 async def serve(url: str) -> None:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -57,6 +57,8 @@ class CollectionService:
     def __init__(self, db: Database, connector: DeviceConnector) -> None:
         self._db = db
         self._connector = connector
+        # Told after a MAC table was stored (the NAC device list follows it).
+        self.mac_hooks: list[Callable[[Device], Awaitable[object]]] = []
 
     async def run[R](
         self, device: Device, operation: Callable[[DeviceDriver], R], principal: Principal | None
@@ -125,8 +127,8 @@ class CollectionService:
                     oper_up=b.phy == "up",
                     speed_mbps=d.speed_mbps if d else None,
                     duplex=d.duplex if d else None,
-                    link_type=d.link_type if d else None,
-                    pvid=d.pvid if d else None,
+                    link_type=(d.link_type if d else None) or b.link_type,
+                    pvid=(d.pvid if d else None) or b.vlan,
                     mac=d.mac if d else None,
                     crc_errors=d.crc_errors if d else None,
                     input_errors=d.input_errors if d else b.in_errors,
@@ -139,9 +141,11 @@ class CollectionService:
 
     # --- MAC -----------------------------------------------------------------------------
     async def collect_mac(self, device: Device, principal: Principal | None = None) -> int:
-        parsed = adapter_of(device).parsers.parse_mac_table(
-            await self.query(device, Q.MAC_TABLE, principal)
-        )
+        output = await self.query(device, Q.MAC_TABLE, principal)
+        return await self.store_mac(device, output)
+
+    async def store_mac(self, device: Device, output: str) -> int:
+        parsed = adapter_of(device).parsers.parse_mac_table(output)
         now = datetime.now(UTC)
         async with UnitOfWork(self._db) as uow:
             s = uow.session
@@ -189,11 +193,16 @@ class CollectionService:
                 if key not in seen:
                     await s.delete(row)
             await uow.commit()
+        for hook in self.mac_hooks:
+            await hook(device)
         return len(parsed)
 
     # --- ARP / DHCP ----------------------------------------------------------------------
     async def collect_arp(self, device: Device, principal: Principal | None = None) -> int:
-        parsed = adapter_of(device).parsers.parse_arp(await self.query(device, Q.ARP, principal))
+        return await self.store_arp(device, await self.query(device, Q.ARP, principal))
+
+    async def store_arp(self, device: Device, output: str) -> int:
+        parsed = adapter_of(device).parsers.parse_arp(output)
         rows = [
             ArpEntry(
                 device_id=device.id,
@@ -210,7 +219,9 @@ class CollectionService:
         return len(rows)
 
     async def collect_dhcp(self, device: Device, principal: Principal | None = None) -> int:
-        out = await self.query(device, Q.DHCP_BINDINGS, principal)
+        return await self.store_dhcp(device, await self.query(device, Q.DHCP_BINDINGS, principal))
+
+    async def store_dhcp(self, device: Device, out: str) -> int:
         rows = [
             DhcpBinding(
                 device_id=device.id,

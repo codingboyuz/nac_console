@@ -7,7 +7,7 @@ fail mode (closed -> quarantine VLAN by default, open per site when configured).
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -29,6 +29,7 @@ from app.models.nac import Endpoint, EndpointSource, EndpointStatus, NacSession
 from app.repositories.base import ListQuery, Page, Repository
 from app.repositories.uow import UnitOfWork
 from app.services.audit_service import AuditService
+from app.services.nac_devices import KICKED, search_clause
 from app.services.nac_policy_service import NacPolicyService
 
 log = get_logger(__name__)
@@ -155,6 +156,19 @@ class NacService:
                 reason=type(exc).__name__,
             )
             return decision
+        if (
+            req.auth_method == "mab"
+            and decision.result == "accept"
+            and endpoint.registered
+            and endpoint.assigned_vlan is not None
+            and endpoint.status not in {EndpointStatus.BLOCKED, EndpointStatus.QUARANTINED}
+        ):  # added to NAC with a VLAN of its own: the same answer on every kind of switch
+            decision = replace(
+                decision,
+                vlan=endpoint.assigned_vlan,
+                endpoint_status="AUTHORIZED",
+                reply={**decision.reply, **engine.tunnel_attributes(endpoint.assigned_vlan)},
+            )
         await self._apply_decision(endpoint.id, decision)
         await self._audit.record(
             operation="nac.decision",
@@ -304,7 +318,7 @@ class NacService:
             repo = uow.repo(EndpointRepository)
             stmt = repo.base_query()
             if mac:
-                stmt = stmt.where(Endpoint.mac == normalize_mac(mac))
+                stmt = stmt.where(search_clause(Endpoint, mac))
             return await repo.list(query, stmt)
 
     async def endpoint(self, mac: str) -> Endpoint:
@@ -328,9 +342,15 @@ class NacService:
             if row is None:
                 row = Endpoint(mac=canonical, source=EndpointSource.MANUAL)
                 uow.session.add(row)
+            for key in ("os", "device_type"):
+                if changes.get(key) is not None and changes[key] != getattr(row, key):
+                    row.identity_manual = True  # profiling keeps its hands off from now on
             for key, value in changes.items():
                 if value is not None:
                     setattr(row, key, EndpointStatus(value) if key == "status" else value)
+            if row.registered and row.status is EndpointStatus.UNKNOWN:  # e.g. unblocked
+                row.status = EndpointStatus.AUTHORIZED
+            row.enforce_state = row.enforce_message = None
             await uow.commit()
         await self._audit.record(
             operation="nac.endpoint.update",
@@ -340,6 +360,9 @@ class NacService:
             result_summary=canonical,
             extra={k: v for k, v in changes.items() if v is not None},
         )
+        if row.switch_id is not None:  # its port may belong in another VLAN now
+            await self._redis.sadd(KICKED, str(row.switch_id))  # type: ignore[misc]
+        await self._events.emit("nac_devices_changed")
         return row
 
     async def ingest_dhcp(
@@ -357,8 +380,9 @@ class NacService:
                 row = Endpoint(mac=canonical)
                 uow.session.add(row)
             row.vendor = prof.vendor or row.vendor
-            row.device_type = prof.device_type or row.device_type
-            row.os = prof.os or row.os
+            if not row.identity_manual:
+                row.device_type = prof.device_type or row.device_type
+                row.os = prof.os or row.os
             row.hostname = hostname or row.hostname
             row.profile_confidence = max(row.profile_confidence or 0.0, prof.confidence)
             row.profile_reasons = prof.reasons

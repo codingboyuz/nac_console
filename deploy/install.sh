@@ -183,6 +183,9 @@ P
   env_default RADIUS_REFERENCE_SERVER_ENABLED false
   env_default DEVICE_WATCH_ENABLED true
   env_default SNMP_TRAP_PORT 1162
+  env_default NAC_SYNC_ENABLED true
+  env_default DHCP_PROBE_PORT 1067
+  env_default DHCP_PORT 67
   env_set INTERNAL_ALLOWED_NETWORKS "127.0.0.1/32,172.28.0.50/32"
   env_set CONTROLLER_IPS "$IP"
   env_set RADIUS_CLIENT_SUBNETS "$SUBNETS"
@@ -284,6 +287,16 @@ free_ports() {  # portlarni serverdagi boshqa dasturlardan bo'shatadi; o'z konte
       [ -n "$new" ] || die "$port va zaxira portlar band: --http-port bilan bo'sh port bering"
       env_set HTTP_PORT "$new"
       warn "$port portini \"$owner\" band qilgan, unga tegilmadi: panel $new portida ochiladi"
+    fi
+  fi
+  port=$(env_get DHCP_PORT)
+  if [ "$(compose port --protocol udp backend 1067 2>/dev/null | sed 's/.*://')" != "$port" ]; then
+    owner=$(port_owner udp "$port")
+    if [ -n "$owner" ]; then
+      for new in 6767 6768 6769; do [ -n "$(port_owner udp "$new")" ] || break; new=""; done
+      [ -n "$new" ] || die "UDP $port va zaxira portlar band: backend/.env faylida DHCP_PORT ga bo'sh port yozing"
+      env_set DHCP_PORT "$new"
+      warn "UDP $port portini \"$owner\" band qilgan, unga tegilmadi: DHCP orqali qurilma turini aniqlash ishlamaydi, qolgan hammasi ishlaydi"
     fi
   fi
 }

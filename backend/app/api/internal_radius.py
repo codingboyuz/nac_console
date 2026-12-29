@@ -98,3 +98,9 @@ async def dhcp_fingerprint(body: DhcpFingerprintIn, services: Services, request:
     await services.nac.ingest_dhcp(
         body.mac, body.parameter_request_list, body.vendor_class, body.hostname
     )
+    await services.nac_devices.remember(
+        body.mac,
+        dhcp_prl=body.parameter_request_list,
+        vendor_class=body.vendor_class,
+        hostname=body.hostname,
+    )

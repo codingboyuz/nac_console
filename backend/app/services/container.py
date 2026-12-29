@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from typing import Any
 
@@ -10,7 +11,7 @@ from redis.asyncio import Redis
 from app.core.config import Settings
 from app.core.crypto import CredentialVault
 from app.core.database import Database
-from app.core.events import EventBus
+from app.core.events import DomainEvent, EventBus
 from app.core.rate_limit import RateLimiter
 from app.core.security import TokenService
 from app.network.factory import DeviceConnectionFactory
@@ -36,14 +37,18 @@ from app.services.job_runner import JobRunner
 from app.services.job_service import InlineDispatcher, JobService, celery_dispatcher
 from app.services.mac_service import MacService
 from app.services.monitoring_service import MonitoringService
+from app.services.nac_devices import NacDeviceService
+from app.services.nac_enforcer import NacEnforcer
 from app.services.nac_policy_service import NacPolicyService
 from app.services.nac_provisioning import NacProvisioningService
 from app.services.nac_service import NacService
+from app.services.nac_sync import NacSyncService
 from app.services.notifications import default_channels
 from app.services.radius_service import RadiusServerService
 from app.services.routing_service import RoutingService
 from app.services.settings_service import SettingsService
 from app.services.stp_service import StpService
+from app.services.switch_ports import SwitchPortService
 from app.services.user_service import UserService
 from app.services.vlan_service import VlanService
 from app.services.watch_service import WatchService
@@ -100,6 +105,10 @@ class ServiceContainer:
     radius: RadiusServerService
     nac_provisioning: NacProvisioningService
     watch: WatchService
+    nac_devices: NacDeviceService
+    nac_enforcer: NacEnforcer
+    nac_sync: NacSyncService
+    switch_ports: SwitchPortService
     inline_dispatcher: InlineDispatcher | None = None
 
     @classmethod
@@ -144,6 +153,17 @@ class ServiceContainer:
         )
         discovery = DiscoveryService(settings, db, credentials, devices, audit)
         nac_policies = NacPolicyService(db, audit)
+        vlans = VlanService(devices, collection, changes)
+        nac_devices = NacDeviceService(db, redis, audit, events)
+        collection.mac_hooks.append(nac_devices.observe)
+
+        async def ports_changed(event: DomainEvent) -> None:
+            await nac_devices.port_states_changed(
+                uuid.UUID(event.payload["device_id"]), event.payload["interfaces"]
+            )
+
+        events.subscribe("interfaces_changed", ports_changed)
+        enforcer = NacEnforcer(settings, db, redis, vlans, changes, events)
         radius = RadiusServerService(db, vault)
         container = cls(
             settings=settings,
@@ -163,7 +183,7 @@ class ServiceContainer:
             commands=CommandService(devices, connector, confirmations, audit),
             collection=collection,
             changes=changes,
-            vlans=VlanService(devices, collection, changes),
+            vlans=vlans,
             interfaces=InterfaceService(db, devices, collection, changes),
             macs=MacService(db, devices, collection, changes),
             arp=ArpService(db, devices, collection, changes),
@@ -183,6 +203,12 @@ class ServiceContainer:
             radius=radius,
             nac_provisioning=NacProvisioningService(settings, devices, collection, changes, radius),
             watch=WatchService(settings, db, redis, connector, monitoring),
+            nac_devices=nac_devices,
+            nac_enforcer=enforcer,
+            nac_sync=NacSyncService(
+                settings, db, redis, collection, monitoring, nac_devices, enforcer
+            ),
+            switch_ports=SwitchPortService(db, audit),
         )
         if (dispatch or settings.job_dispatch) == "inline":
             container.inline_dispatcher = InlineDispatcher(lambda: JobRunner(container))

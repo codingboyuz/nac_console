@@ -103,6 +103,13 @@ authorize vlan <quarantine>` covers an unreachable RADIUS server.
 addresses are trivially spoofed - this is **not** a security control. Use 802.1X (or MAB with
 profiling and policies) through the NAC engine.
 
+## NAC devices over SSH
+
+Ports are moved by MAC address, so the limits above apply. The DHCP listener only reads copies of
+requests and never answers; everything it learns is untrusted text (length-limited, control
+characters removed, formula-safe in CSV). Active identification connects only to private addresses of
+devices on switches where it is enabled, and sends nothing but a TCP handshake.
+
 ## Supply chain and runtime
 
 CI runs ruff, black, mypy --strict, pytest with coverage gates, bandit, pip-audit, a Docker

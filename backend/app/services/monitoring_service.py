@@ -170,7 +170,21 @@ class MonitoringService:
                 samples.append(Sample("if_util_pct", round(util, 2), iface.name))
         return samples, ports
 
-    async def _sync_ports(self, device: Device, states: dict[str, tuple[bool, bool]]) -> Ports:
+    async def sync_brief(self, device: Device, output: str) -> None:
+        """Port states from an interface listing that was read for another purpose."""
+        brief = adapter_of(device).parsers.parse_interface_brief(output)
+        await self._sync_ports(
+            device,
+            {r.name: (not r.admin_down, r.phy == "up") for r in brief},
+            {r.name: (r.vlan, r.link_type) for r in brief if r.link_type},
+        )
+
+    async def _sync_ports(
+        self,
+        device: Device,
+        states: dict[str, tuple[bool, bool]],
+        vlans: dict[str, tuple[int | None, str | None]] | None = None,
+    ) -> Ports:
         """Keep the stored port states (admin, oper) current, so the port table does not wait for
         a re-read. Ports the switch did not answer for must be left out of ``states``."""
         changed: list[str] = []
@@ -186,6 +200,11 @@ class MonitoringService:
                         went_down.add(row.name)
                     row.admin_up, row.oper_up = state
                     changed.append(row.name)
+                vlan = (vlans or {}).get(row.name)
+                if vlan is not None and vlan != (row.pvid, row.link_type):
+                    row.pvid, row.link_type = vlan
+                    if row.name not in changed:
+                        changed.append(row.name)
             if changed:
                 await uow.commit()
         if changed:
@@ -218,7 +237,9 @@ class MonitoringService:
             )
         brief = parsers.parse_interface_brief(outputs.get(Q.INTERFACES_BRIEF, ""))
         ports = await self._sync_ports(
-            device, {r.name: (not r.admin_down, r.phy == "up") for r in brief}
+            device,
+            {r.name: (not r.admin_down, r.phy == "up") for r in brief},
+            {r.name: (r.vlan, r.link_type) for r in brief if r.link_type},
         )
         for row in brief:
             if not row.admin_down:

@@ -1,10 +1,13 @@
 import {
   Activity,
   Archive,
+  Cable,
   BellRing,
   Fingerprint,
   KeyRound,
+  History,
   LayoutDashboard,
+  Laptop,
   ListChecks,
   Network,
   Radar,
@@ -28,6 +31,7 @@ export const NAV: { section: string; items: NavItem[] }[] = [
     section: "Tarmoq",
     items: [
       { href: "/devices", label: "Qurilmalar", icon: Server, perm: P.DEVICES_READ },
+      { href: "/switch-ports", label: "Switch portlar", icon: Cable, perm: P.DEVICES_READ },
       { href: "/monitoring", label: "Monitoring", icon: Activity, perm: P.MONITORING_READ },
       { href: "/alerts", label: "Ogohlantirishlar", icon: BellRing, perm: P.ALERTS_READ },
       { href: "/jobs", label: "Vazifalar", icon: ListChecks, perm: P.JOBS_READ },
@@ -39,10 +43,12 @@ export const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: "Kirishni nazorat qilish (NAC)",
     items: [
+      { href: "/nac/devices", label: "NAC qurilmalari", icon: Laptop, perm: P.NAC_READ },
       { href: "/nac/endpoints", label: "Endpointlar", icon: Fingerprint, perm: P.NAC_READ },
       { href: "/nac/sessions", label: "Sessiyalar", icon: Waypoints, perm: P.NAC_READ },
       { href: "/nac/policies", label: "Siyosatlar", icon: ShieldCheck, perm: P.NAC_READ },
       { href: "/nac/radius", label: "RADIUS serverlar", icon: Network, perm: P.RADIUS_READ },
+      { href: "/nac/journal", label: "NAC jurnali", icon: History, perm: P.AUDIT_READ },
     ],
   },
   {

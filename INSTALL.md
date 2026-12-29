@@ -79,12 +79,14 @@ Standart siyosat (panelda o'zgartiriladi), yuqoridan pastga:
 | brauzer → server | TCP 80 | panel |
 | switch → server | UDP 1812, 1813 | RADIUS |
 | switch → server | UDP 162 | SNMP trap: port o'zgarishi haqida darhol xabar |
+| switch/router → server | UDP 67 | DHCP so'rovining nusxasi: qurilma turini aniqlash (ixtiyoriy, [7.5](#75-nac-qurilmalari-radiussiz)) |
+| server → qurilmalar | TCP 22, 135, 445, 554, 3389, 9100, 62078 | qurilma turini aniqlash (ixtiyoriy) |
 | server → switch | ICMP | switch ishlayotganini tekshirish |
 | server → switch | TCP 22 | SSH |
 | server → switch | UDP 161 | SNMP |
 | server → switch | UDP 3799 | CoA |
 
-> Docker ochgan portlar `ufw` qoidalarini chetlab o'tadi. 80, 162, 1812 va 1813 portlarini
+> Docker ochgan portlar `ufw` qoidalarini chetlab o'tadi. 67, 80, 162, 1812 va 1813 portlarini
 > begona tarmoqlardan tashqi firewall yoki router'da yoping.
 
 ---
@@ -659,6 +661,37 @@ interface gigabitEthernet 1/0/1
 
 ---
 
+### 7.5 NAC qurilmalari (RADIUS'siz)
+
+Bu usulda switch'ga 802.1X yoki MAB yozilmaydi: dastur MAC jadvalini o'qiydi va port VLAN'ini SSH orqali o'zi
+almashtiradi. EVE-NG'dagi virtual switch uchun ham mos.
+
+1. Credential'dagi foydalanuvchi sozlash huquqiga ega bo'lsin (Cisco: `privilege 15` yoki enable secret).
+2. **NAC qurilmalari → Switchlar → Sozlash**: "Bu switchda NAC ishlasin" ni yoqing.
+3. Qurilmani portga ulang. Bir daqiqa ichida **Yangi ulanganlar** da chiqadi.
+4. **Qo'shish** ni bosing, MAC'ning oxirgi 4 belgisini (`3a7f`) yoki boshini (`5000*`) yozing, VLAN'ni kiriting.
+5. Port shu VLAN'ga o'tadi. Qurilma boshqa portga yoki boshqa switch'ga ko'chsa, o'sha port ham o'tadi.
+
+**Izolyatsiya VLAN** kiritilsa, NAC'da yo'q yangi qurilmalar shu VLAN'ga tushadi. Yoqishdan oldin router, server va
+access point'larni NAC'ga qo'shing yoki portini istisno qiling: ular uzilib qayta ulansa, yangi qurilma hisoblanadi.
+Trunk, uplink, boshqaruv porti va NAC Console serverining o'z portiga dastur tegmaydi.
+
+> O'zgarishlar switch'ning ishlab turgan konfiguratsiyasiga yoziladi, `write memory` qilinmaydi. Switch qayta yonsa,
+> dastur portlarni qurilmalar ulangani sari yana o'z VLAN'iga qo'yadi.
+
+**Qurilma turini aniqroq bilish (ixtiyoriy).** Kompyuterlar turgan VLAN interfeysida DHCP so'rovining nusxasini
+serverga yuboring. Server faqat o'qiydi, IP bermaydi, shuning uchun hozirgi DHCP server manzili ham qolsin:
+
+```
+interface Vlan10
+ ip helper-address 192.0.2.5      ! hozirgi DHCP server
+ ip helper-address 192.0.2.10     ! NAC Console
+```
+
+Huawei'da: `dhcp select relay`, `dhcp relay server-ip 192.0.2.5`, `dhcp relay server-ip 192.0.2.10`.
+
+---
+
 ## 8. Foydalanuvchilar va qurilmalar
 
 ### 8.1 Login-parol bilan kiruvchilar (802.1X)
@@ -751,6 +784,10 @@ Sozlash (`backend/.env`, keyin `backend` papkasida `sudo docker compose up -d`):
 | `DEVICE_WATCH_INTERVAL_SECONDS` | 1 | tekshiruv oralig'i |
 | `DEVICE_WATCH_FAILURES` | 3 | necha marta javobsiz qolsa, uzilgan hisoblanadi |
 | `TRAP_PORT` | 162 | trap qabul qilinadigan UDP port |
+| `NAC_SYNC_ENABLED` | true | NAC qurilmalari: switch'larni o'qish va port VLAN'ini almashtirish |
+| `NAC_SYNC_INTERVAL_SECONDS` | 15 | NAC yoqilgan switch necha soniyada o'qiladi |
+| `NAC_DISCOVER_INTERVAL_SECONDS` | 60 | boshqa switch'lar necha soniyada o'qiladi |
+| `DHCP_PORT` | 67 | DHCP nusxalari qabul qilinadigan UDP port |
 | `TIMEZONE` | server mintaqasi | siyosatlardagi ish vaqti shu bo'yicha hisoblanadi |
 | `JOB_RETENTION_DAYS` | 90 | vazifalar tarixi necha kun saqlanadi |
 
@@ -801,6 +838,8 @@ Ulangan qurilmalar keyingi qayta tekshiruvgacha ishlayveradi.
 | Hamma VLAN 999 ga tushadi | qurilma ro'yxatdan o'tmagan | [8.2](#82-qaysi-vlanga-tushishi) |
 | Kompyuter sertifikat xatosi beradi | CA o'rnatilmagan | [8.3](#83-windows-kompyuterni-ulash) |
 | MAB boshlanmaydi (EVE-NG, IOSvL2) | virtual image'da so'rov yuborilmadi | haqiqiy switch'da sinang |
+| Yangi qurilma NAC ro'yxatida yo'q | qurilma hali paket yubormagan, port trunk yoki switch o'qilmayapti | **NAC qurilmalari → Switchlar** da oxirgi o'qish va xatoni ko'ring; kompyuterdan ping yuboring |
+| NAC'ga qo'shildi, port VLAN'i o'zgarmadi | switch'da NAC yoqilmagan yoki portga tegib bo'lmaydi | qurilma yonidagi belgi sababini aytadi (trunk, istisno, portda bir nechta qurilma) |
 | VLAN berildi, lekin port o'tmadi | VLAN switch'da yaratilmagan | `vlan 10`, `vlan 20`, `vlan 999` |
 
 FreeRADIUS'ni batafsil rejimda ko'rish (jurnalda parollar ko'rinishi mumkin, ish tugagach to'xtating):

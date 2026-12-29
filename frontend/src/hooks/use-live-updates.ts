@@ -17,6 +17,7 @@ type LiveMessage = {
 
 const DEVICE: QueryKey[] = [["devices"], ["dash", "devices"], ["counts", "/devices"]];
 const ALERTS: QueryKey[] = [["alerts"], ["dash", "alerts"], ["counts", "/alerts"], ["shell", "firing"]];
+const NAC_DEVICES: QueryKey[] = [["nac-devices"], ["switch-ports"], ["endpoints"]];
 const NAC: QueryKey[] = [["sessions"], ["endpoints"], ["dash", "sessions"], ["dash", "ep"], ["dash", "ep-q"]];
 
 function staleKeys(m: LiveMessage): QueryKey[] {
@@ -27,7 +28,9 @@ function staleKeys(m: LiveMessage): QueryKey[] {
     case "alert":
       return ALERTS;
     case "interfaces_changed":
-      return [["interfaces", m.device_id]];
+      return [["interfaces", m.device_id], ["switch-ports"]];
+    case "nac_devices_changed":
+      return NAC_DEVICES;
     case "config_changed":
       return [["interfaces", m.device_id], ["vlans", m.device_id]];
     case "endpoint_authorized":
@@ -75,7 +78,7 @@ export function useLiveUpdates(): boolean {
 
   // Whatever happened while the socket was down was missed.
   useEffect(() => {
-    if (connected) invalidate([...DEVICE, ...ALERTS, ["interfaces"]]);
+    if (connected) invalidate([...DEVICE, ...ALERTS, ...NAC_DEVICES, ["interfaces"]]);
   }, [connected, invalidate]);
 
   return connected;

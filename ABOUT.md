@@ -21,6 +21,7 @@ Huawei, Cisco va TP-Link switch'lari bilan ishlaydi.
 | Noto'g'ri buyruqdan keyin switch bilan aloqa uziladi | o'zgarishdan oldin nusxa olinadi, xavfli o'zgarish taymer bilan yuboriladi va o'zi qaytadi |
 | Kim nimani o'zgartirganini bilib bo'lmaydi | har bir amal o'chirib bo'lmaydigan audit jurnaliga yoziladi |
 | MAC manzil qaysi portda ekanini izlash kerak | qidiruv switch va portni ko'rsatadi |
+| Qurilma boshqa rozetkaga ko'chsa, port VLAN'ini qo'lda almashtirish kerak | NAC'ga qo'shilgan qurilmaning VLAN'i o'zi bilan yuradi: qaysi switch, qaysi port bo'lsa ham |
 
 ## Imkoniyatlar
 
@@ -31,6 +32,13 @@ xavfsiz terminal, konfiguratsiya nusxalari va ularni taqqoslash.
 
 **Kirish nazorati (NAC).** FreeRADIUS bilan 802.1X va MAB, siyosatlar, mehmon va karantin VLAN'lari,
 sessiyani masofadan uzish (CoA).
+
+**NAC qurilmalari.** Barcha switch'larga yangi ulangan qurilmalar bitta vaqtinchalik ro'yxatga tushadi. MAC'ning
+oxirgi 4 belgisi yoki `5000*` kabi boshi bo'yicha topib, birdaniga NAC'ga qo'shiladi. Dastur port VLAN'ini SSH orqali
+o'zi almashtiradi, buning uchun RADIUS shart emas. Avtomatik qoidalar, izolyatsiya VLAN'i, CSV va jurnal bor.
+
+**Switch portlar.** Switch'larni guruhlash va har portda nima turganini ko'rish: Windows, Linux, telefon, printer,
+kamera yoki "?" (hali aniqlanmagan). Tur MAC, DHCP so'rovi va ochiq portlarga qarab aniqlanadi.
 
 **Xavfsizlik.** 5 ta rol, qurilma guruhlari bo'yicha cheklov, shifrlangan parollar (AES-256-GCM), SSH kalitini
 eslab qolish, xavfli buyruqlar uchun alohida tasdiq.
@@ -70,6 +78,11 @@ Trap sozlanmagan switch'da port o'zgarishi navbatdagi so'rovda, ya'ni 60 soniyag
 
 ## Chegaralar
 
+- Port bir vaqtda bitta VLAN'da bo'ladi. Bitta portda turli VLAN'li bir nechta qurilma bo'lsa (hub, IP telefon ortidagi
+  kompyuter), dastur portga tegmaydi va sababini yozadi.
+- VLAN'ni SSH orqali almashtirish qurilma ulanganidan keyin ishlaydi va MAC manzilga ishonadi. MAC'ni soxtalashtirish
+  mumkin, shuning uchun kuchli himoya kerak joyda 802.1X ishlating.
+- Qurilma turi taxminiy: noto'g'ri bo'lsa, qo'lda belgilab qo'yasiz va dastur uni o'zgartirmaydi.
 - Haqiqiy sinov faqat **Cisco IOSvL2 15.2** da o'tkazilgan, MAB o'sha virtual image'da ishlamadi.
   Huawei, TP-Link va boshqa platformalar emulyatorda tekshirilgan: avval bitta test switch'da sinang.
 - Panel standart holatda **HTTP** da ishlaydi. Ishlab chiqarishda oldiga HTTPS qo'ying.

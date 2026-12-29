@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from typing import Any
+
+from sqlalchemy import or_
 
 from app.core.audit_context import mark_audited
 from app.core.database import Database
@@ -68,6 +71,12 @@ class AuditService:
         )
         return entry.id
 
-    async def list(self, query: ListQuery) -> Page[AuditLog]:
+    async def list(self, query: ListQuery, prefixes: Sequence[str] | None = None) -> Page[AuditLog]:
         async with UnitOfWork(self._db) as uow:
-            return await uow.repo(AuditRepository).list(query)
+            repo = uow.repo(AuditRepository)
+            stmt = repo.base_query()
+            if prefixes:
+                stmt = stmt.where(
+                    or_(*(AuditLog.operation.startswith(p, autoescape=True) for p in prefixes))
+                )
+            return await repo.list(query, stmt)

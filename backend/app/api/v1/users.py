@@ -78,6 +78,9 @@ async def list_audit(
     user_id: uuid.UUID | None = None,
     device_id: uuid.UUID | None = None,
     operation: Annotated[str | None, Query(max_length=96)] = None,
+    prefix: Annotated[
+        list[str] | None, Query(max_length=8, description="Operations that begin with any of these")
+    ] = None,
     success: bool | None = None,
 ) -> PageResponse[AuditOut]:
     query = ListQuery(
@@ -86,7 +89,7 @@ async def list_audit(
         paging.sort or "-timestamp",
         {"user_id": user_id, "device_id": device_id, "operation": operation, "success": success},
     )
-    page = await services.audit.list(query)
+    page = await services.audit.list(query, prefix)
     return PageResponse(
         items=[AuditOut.model_validate(a) for a in page.items],
         total=page.total,

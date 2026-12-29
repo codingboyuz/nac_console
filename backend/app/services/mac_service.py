@@ -9,11 +9,12 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from app.core.database import Database
+from app.core.exceptions import ValidationFailed
 from app.domain.identity import Principal, RequestContext
-from app.domain.mac import normalize_mac
+from app.domain.mac import InvalidMac, mac_likes, normalize_mac
 from app.models.network_state import MacEntry
 from app.network.platforms import Q, adapter_of
 from app.repositories.devices import DeviceRepository
@@ -63,7 +64,12 @@ class MacService(L2Base):
     ) -> list[MacEntry]:
         stmt = select(MacEntry)
         if mac:
-            stmt = stmt.where(MacEntry.mac == normalize_mac(mac))
+            try:  # part of an address is enough: 3a7f, 5000*, 50*7f
+                patterns = mac_likes(mac)
+            except InvalidMac as exc:
+                raise ValidationFailed(str(exc)) from exc
+            bare = func.replace(MacEntry.mac, ":", "")
+            stmt = stmt.where(or_(*(bare.like(p) for p in patterns)))
         if vlan is not None:
             stmt = stmt.where(MacEntry.vlan == vlan)
         if interface:

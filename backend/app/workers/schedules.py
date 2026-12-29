@@ -13,13 +13,13 @@ from typing import Any
 from sqlalchemy import select
 
 from app.core.logging import get_logger
-from app.domain.identity import Principal, RequestContext
+from app.domain.identity import RequestContext
 from app.domain.schedules import DEFAULT_SCHEDULES, ScheduleEntry
 from app.models.device import Device
 from app.models.job import Setting
-from app.models.user import User
 from app.repositories.uow import UnitOfWork
 from app.services.job_service import JobSubmit
+from app.services.service_account import service_principal
 
 log = get_logger(__name__)
 SETTINGS_KEY = "schedules"
@@ -50,7 +50,7 @@ async def tick(services: Any, now: float | None = None) -> list[uuid.UUID]:
         # milliseconds early would postpone the run by a whole tick (30 s became 45 s).
         if last and now - float(last) < entry.interval_seconds - TICK_SLACK_SECONDS:
             continue
-        principal = await _service_principal(services, entry.run_as)
+        principal = await service_principal(services.db, entry.run_as)
         if principal is None:
             log.warning("schedule_no_service_account", schedule=entry.name, run_as=entry.run_as)
             continue
@@ -71,14 +71,6 @@ async def tick(services: Any, now: float | None = None) -> list[uuid.UUID]:
         )
         submitted.append(job.id)
     return submitted
-
-
-async def _service_principal(services: Any, username: str) -> Principal | None:
-    async with UnitOfWork(services.db) as uow:
-        user = await uow.session.scalar(select(User).where(User.username == username))
-    if user is None or not user.is_active or not user.is_service_account:
-        return None
-    return Principal(user.id, user.username, user.role, is_service_account=True)
 
 
 async def _targets(services: Any, device_filter: dict[str, str]) -> list[uuid.UUID]:

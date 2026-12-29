@@ -180,7 +180,7 @@ function AdoptModal({ proposal, credentials, onClose, onDone }: { proposal: Prop
   const [credentialId, setCredentialId] = useState("");
   const [family, setFamily] = useState(proposal.family && ["S", "CE", "AR"].includes(proposal.family) ? proposal.family : "UNKNOWN");
   const platforms = usePlatforms();
-  const [platform, setPlatform] = useState<Platform>("huawei_vrp");
+  const [platform, setPlatform] = useState<Platform>(/cisco/i.test(proposal.ssh_banner ?? "") ? "cisco_ios" : "huawei_vrp");
   const mut = useMutation({
     mutationFn: () =>
       api.post<Device>(`/discovery/devices/${proposal.id}/adopt`, {
@@ -225,7 +225,7 @@ function AdoptModal({ proposal, credentials, onClose, onDone }: { proposal: Prop
             ))}
           </Select>
         </Field>
-        <Field label="CLI credential">
+        <Field label="CLI credential" hint={credentialId ? undefined : "Tanlanmasa, dastur switchga kira olmaydi: portlar va qurilmalar ko'rinmaydi"}>
           <Select value={credentialId} onChange={(e) => setCredentialId(e.target.value)}>
             <option value="">—</option>
             {credentials.filter((c) => c.kind === "cli").map((c) => (

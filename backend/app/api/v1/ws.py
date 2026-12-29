@@ -35,6 +35,7 @@ _LIVE_EVENTS: dict[str, tuple[Permission, tuple[str, ...]]] = {
     "device_offline": (Permission.DEVICES_READ, ("device_id", "hostname", "status")),
     "interfaces_changed": (Permission.DEVICES_READ, ("device_id", "interfaces")),
     "config_changed": (Permission.DEVICES_READ, ("device_id",)),
+    "nac_devices_changed": (Permission.NAC_READ, ("device_id",)),
     "endpoint_authorized": (Permission.NAC_READ, ("endpoint_id",)),
 }
 

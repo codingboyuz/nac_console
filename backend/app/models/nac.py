@@ -18,6 +18,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -80,6 +81,72 @@ class Endpoint(UuidPkMixin, TimestampMixin, Base):
     first_seen: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
     last_seen: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
     profile_reasons: Mapped[list[str]] = mapped_column(JsonType, default=list)
+    # Added to NAC by an operator: the VLAN the device belongs in, wherever it is plugged in.
+    assigned_vlan: Mapped[int | None] = mapped_column(Integer)
+    connected: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # The operator typed the OS / type; profiling must not overwrite it.
+    identity_manual: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    enforce_state: Mapped[str | None] = mapped_column(String(32))  # ok|error|a PortVerdict
+    enforce_message: Mapped[str | None] = mapped_column(String(255))
+    enforced_at: Mapped[datetime | None]
+
+
+class NacCandidate(UuidPkMixin, Base):
+    """A device some switch sees that is not in NAC. Temporary: the row goes away when the device
+    is added to NAC or unplugged."""
+
+    __tablename__ = "nac_candidates"
+    __table_args__ = (Index("ix_nac_candidates_device_id", "device_id"),)
+
+    mac: Mapped[str] = mapped_column(String(17), unique=True)
+    device_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("devices.id", ondelete="CASCADE"))
+    interface: Mapped[str] = mapped_column(String(128))
+    vlan: Mapped[int | None] = mapped_column(Integer)
+    ip: Mapped[str | None] = mapped_column(InetType())
+    hostname: Mapped[str | None] = mapped_column(String(128))
+    vendor: Mapped[str | None] = mapped_column(String(64))
+    device_type: Mapped[str | None] = mapped_column(String(64))
+    os: Mapped[str | None] = mapped_column(String(64))
+    profile_reasons: Mapped[list[str]] = mapped_column(JsonType, default=list)
+    enforce_state: Mapped[str | None] = mapped_column(String(32))
+    enforce_message: Mapped[str | None] = mapped_column(String(255))
+    first_seen: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(UtcDateTime(), default=utcnow)
+
+
+class NacSwitch(TimestampMixin, Base):
+    """NAC settings of one switch: whether the program may move its ports between VLANs."""
+
+    __tablename__ = "nac_switches"
+
+    device_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    isolation_vlan: Mapped[int | None] = mapped_column(Integer)  # unknown and blocked devices
+    # Unknown devices that were connected before this moment are left where they are, so that
+    # turning isolation on cannot cut off a server or the router.
+    isolation_since: Mapped[datetime | None]
+    excluded_ports: Mapped[list[str]] = mapped_column(JsonType, default=list)
+    bounce_port: Mapped[bool] = mapped_column(Boolean, default=True)
+    create_vlans: Mapped[bool] = mapped_column(Boolean, default=True)
+    identify: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_sync: Mapped[datetime | None]
+    last_error: Mapped[str | None] = mapped_column(String(255))
+
+
+class NacRule(UuidPkMixin, TimestampMixin, Base):
+    """Devices that match are added to NAC by themselves when a switch sees them."""
+
+    __tablename__ = "nac_rules"
+
+    name: Mapped[str] = mapped_column(String(64), unique=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    mac_pattern: Mapped[str | None] = mapped_column(String(32))
+    vendor: Mapped[str | None] = mapped_column(String(64))
+    os: Mapped[str | None] = mapped_column(String(64))
+    vlan: Mapped[int] = mapped_column(Integer)
+    endpoint_group: Mapped[str | None] = mapped_column(String(64))
 
 
 class NacPolicy(UuidPkMixin, TimestampMixin, Base):

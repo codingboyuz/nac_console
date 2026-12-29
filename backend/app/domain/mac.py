@@ -53,3 +53,37 @@ def to_cisco(mac: str) -> str:
 def to_ietf(mac: str) -> str:
     """Canonical -> RFC 3580 / IETF Calling-Station-Id ``AA-BB-CC-DD-EE-FF``."""
     return normalize_mac(mac).replace(":", "-").upper()
+
+
+_PATTERN = re.compile(r"^[0-9a-f*?]+$")
+
+
+def mac_like(text: str) -> str:
+    """SQL LIKE pattern over the 12 bare hex digits for what an operator types into a search box.
+
+    ``3a7f`` finds addresses that begin or end with it (see ``mac_likes``), ``5000*`` those that
+    begin, ``*3a7f`` those that end, ``50*7f`` both; ``?`` stands for one digit.
+    """
+    raw = _SEPARATORS.sub("", (text or "").strip().lower())
+    if not raw or len(raw) > 24 or not _PATTERN.match(raw):
+        raise InvalidMac(f"invalid MAC search: {text!r}")
+    if "*" not in raw and len(raw) > 12:
+        raise InvalidMac(f"a MAC address has 12 digits: {text!r}")
+    return re.sub(r"%+", "%", raw.replace("*", "%")).replace("?", "_")
+
+
+def mac_likes(text: str) -> list[str]:
+    """Patterns of which any may match. Without a wildcard, a part is the beginning or the end."""
+    pattern = mac_like(text)
+    if "%" in pattern or len(pattern) == 12:
+        return [pattern]
+    return [f"{pattern}%", f"%{pattern}"]
+
+
+def mac_matches(mac: str, text: str) -> bool:
+    """The same rule in Python, for one address."""
+    raw = normalize_mac(mac).replace(":", "")
+    return any(
+        re.fullmatch(p.replace("%", ".*").replace("_", "."), raw) is not None
+        for p in mac_likes(text)
+    )

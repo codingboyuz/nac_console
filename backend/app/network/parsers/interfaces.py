@@ -65,6 +65,8 @@ class InterfaceBrief:
     in_errors: int | None
     out_errors: int | None
     admin_down: bool
+    vlan: int | None = None  # access VLAN, where the platform's brief listing has one
+    link_type: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

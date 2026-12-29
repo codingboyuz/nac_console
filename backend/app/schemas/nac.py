@@ -50,6 +50,12 @@ class EndpointOut(ApiModel):
     profile_confidence: float
     source: str
     registered: bool
+    assigned_vlan: int | None
+    connected: bool
+    identity_manual: bool
+    profile_reasons: list[str]
+    enforce_state: str | None
+    enforce_message: str | None
     endpoint_group: str | None
     description: str | None
     first_seen: datetime
@@ -61,6 +67,9 @@ class EndpointUpdate(ApiModel):
     endpoint_group: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]{1,64}$")
     description: str | None = Field(default=None, max_length=255)
     device_type: str | None = Field(default=None, max_length=64)
+    os: str | None = Field(default=None, max_length=64)
+    hostname: str | None = Field(default=None, max_length=128)
+    assigned_vlan: int | None = Field(default=None, ge=1, le=4094)
     status: Literal["AUTHORIZED", "UNKNOWN", "QUARANTINED", "BLOCKED", "PENDING"] | None = None
 
 

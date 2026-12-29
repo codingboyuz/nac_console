@@ -165,6 +165,7 @@ def parse_interface_brief(text: str | None) -> list[InterfaceBrief]:
         except InvalidInterfaceName:
             name = None
         status = line[cols["Status"] : cols["Vlan"]].strip().lower()
+        vlan = line[cols["Vlan"] : cols["Duplex"]].strip().split(" ", 1)[0].lower()
         if not name or not status:
             continue
         up = status == "connected"
@@ -178,6 +179,8 @@ def parse_interface_brief(text: str | None) -> list[InterfaceBrief]:
                 in_errors=None,
                 out_errors=None,
                 admin_down=status == "disabled",
+                vlan=int(vlan) if vlan.isdigit() else None,
+                link_type="access" if vlan.isdigit() else "trunk" if vlan == "trunk" else None,
             )
         )
     return rows

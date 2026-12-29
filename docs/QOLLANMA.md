@@ -8,8 +8,8 @@ O'rnatish va switch'ni sozlash: [INSTALL.md](../INSTALL.md). Dastur haqida qisqa
 | Guruh | Bo'limlar |
 |---|---|
 | Boshlash | [Kirish](#1-kirish) · [Boshqaruv paneli](#2-boshqaruv-paneli) |
-| Tarmoq | [Qurilmalar](#3-qurilmalar) · [Switch sahifasi](#4-switch-sahifasi) · [Monitoring](#5-monitoring) · [Ogohlantirishlar](#6-ogohlantirishlar) · [Vazifalar](#7-vazifalar) · [Backuplar](#8-backuplar) · [MAC / ARP qidiruv](#9-mac--arp-qidiruv) · [Discovery](#10-discovery) |
-| Kirish nazorati | [Endpointlar](#11-endpointlar) · [Sessiyalar](#12-sessiyalar) · [Siyosatlar](#13-siyosatlar) · [RADIUS serverlar](#14-radius-serverlar) |
+| Tarmoq | [Qurilmalar](#3-qurilmalar) · [Switch sahifasi](#4-switch-sahifasi) · [Monitoring](#5-monitoring) · [Ogohlantirishlar](#6-ogohlantirishlar) · [Vazifalar](#7-vazifalar) · [Backuplar](#8-backuplar) · [MAC / ARP qidiruv](#9-mac--arp-qidiruv) · [Discovery](#10-discovery) · [Switch portlar](#21-switch-portlar) |
+| Kirish nazorati | [NAC qurilmalari](#20-nac-qurilmalari) · [NAC jurnali](#22-nac-jurnali) · [Endpointlar](#11-endpointlar) · [Sessiyalar](#12-sessiyalar) · [Siyosatlar](#13-siyosatlar) · [RADIUS serverlar](#14-radius-serverlar) |
 | Tizim | [Credentiallar](#15-credentiallar) · [Foydalanuvchilar](#16-foydalanuvchilar) · [Audit jurnali](#17-audit-jurnali) |
 | Qo'shimcha | [Telefonda](#18-telefonda) · [Ko'p uchraydigan ishlar](#19-kop-uchraydigan-ishlar) |
 
@@ -383,3 +383,55 @@ Jadvallar kartochka bo'lib chiqadi, port panelini yon tomonga suring.
 | "Kim o'chirdi?" | Audit jurnali → `interface.shutdown` |
 
 Muammo chiqsa: [INSTALL.md, 11-bo'lim](../INSTALL.md#11-muammolar-va-yechimlar).
+
+---
+
+## 20. NAC qurilmalari
+
+![NAC qurilmalari](rasmlar/30-nac-qurilmalar.png)
+
+Switch nechta bo'lishidan qat'i nazar, qurilma shu yerdan topiladi va o'z VLAN'iga qo'yiladi.
+
+| Bo'lim | Nima bor |
+|---|---|
+| NAC'dagilar | qo'shilgan qurilmalar: qaysi switch va portda, VLAN'i, port holati. Qatorni bossangiz tahrirlash, bloklash, olib tashlash |
+| Yangi ulanganlar | hali qo'shilmaganlar. Vaqtinchalik ro'yxat: qo'shilsa yoki switch'dan uzilsa, o'chadi |
+| Switchlar | NAC qaysi switch'da ishlashi, izolyatsiya VLAN'i, tegilmaydigan portlar |
+| Avtomatik qoidalar | mos kelgan yangi qurilma NAC'ga o'zi qo'shiladi |
+
+### Qurilma qo'shish
+
+![NAC'ga qo'shish](rasmlar/31-nac-qoshish.png)
+
+1. **Qo'shish** ni bosing.
+2. MAC'ning bir qismini yozing: oxirgi 4 belgi `3a7f`, boshi bir xil bo'lganlarning hammasi `5000*`, o'rtasi ixtiyoriy `50*7f`.
+3. Topilganlar belgilanadi. Keraksizining belgisini oling.
+4. VLAN'ni yozing va **NAC'ga qo'shish** ni bosing.
+
+"Keyin ulanadigan ... qurilmalar ham o'zi qo'shilsin" belgilansa, shu MAC qismi uchun avtomatik qoida yaratiladi.
+Hozir ulanmagan qurilmani qo'shish uchun MAC'ni to'liq yozing.
+
+### Port nega ko'chmadi
+
+Qurilma yonidagi belgi sababni aytadi: trunk port, istisno port, portda turli VLAN'li bir nechta qurilma, switch
+xatosi. Sichqonchani belgi ustiga olib boring yoki qurilmani oching. **Switchlar → Hozir tekshirish** kutmasdan
+qayta urinadi.
+
+---
+
+## 21. Switch portlar
+
+![Switch portlar](rasmlar/32-switch-portlar.png)
+
+Har portda nima turgani: Windows, Linux, Android, Apple, printer, kamera, telefon belgisi yoki aniqlanmagan
+bo'lsa "?". Portni bossangiz MAC, IP, VLAN chiqadi va qurilmani shu yerdan NAC'ga qo'shish mumkin.
+
+**Guruh yaratish**: switch'larni qavat yoki bino bo'yicha ajrating (masalan, "1-qavat"). Bitta switch bir nechta
+guruhda bo'lishi mumkin. Guruhni o'chirish switch'ni o'chirmaydi.
+
+---
+
+## 22. NAC jurnali
+
+Qurilmani kim qo'shgani, dastur qaysi portni qaysi VLAN'ga ko'chirgani, RADIUS nima javob bergani.
+"Dastur" deb yozilganlari avtomatik bajarilgan. Yozuvlarni o'chirib bo'lmaydi.

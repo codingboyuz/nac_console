@@ -18,6 +18,7 @@ from app.api.v1 import (
     mac,
     monitoring,
     nac,
+    nac_devices,
     platforms,
     routing,
     stp,
@@ -41,6 +42,8 @@ api_router.include_router(jobs.router)
 api_router.include_router(monitoring.router)
 api_router.include_router(nac.router)
 api_router.include_router(nac.radius_router)
+api_router.include_router(nac_devices.router)
+api_router.include_router(nac_devices.ports_router)
 api_router.include_router(backups.router)
 api_router.include_router(backups.device_router)
 api_router.include_router(arp.router)

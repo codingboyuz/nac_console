@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from app.domain.mac import is_locally_administered, oui
+from app.domain.nac.oui import vendor_of
 
 # Public IEEE OUI assignments (subset) -> (vendor, likely device type).
 OUI_TABLE: dict[str, tuple[str, str | None]] = {
@@ -40,17 +41,65 @@ DHCP_PRL: dict[str, str] = {
     "1,3,6,15,26,28,51,58,59": "Android",
     "1,121,3,6,15,119,252,95,44,46": "iOS",
     "1,28,2,3,15,6,119,12,44,47,26,121,42": "Linux",
+    "1,2,6,12,15,26,28,121,3,33,40,41,42,119,249,252,17": "Linux",
+    "1,3,6,12,15,17,26,28,33,40,41,42,119,121,249,252": "Linux",
+    "1,3,12,15,6,26,33,121,42": "Linux",
 }
 
 VENDOR_CLASS_HINTS: tuple[tuple[str, str, str | None], ...] = (
     ("MSFT 5.0", "Windows", "workstation"),
     ("android-dhcp", "Android", "mobile"),
     ("dhcpcd", "Linux", None),
+    ("udhcp", "Linux", None),
     ("Polycom", "Polycom UC", "voip-phone"),
     ("Cisco Systems, Inc. IP Phone", "Cisco IP Phone", "voip-phone"),
     ("HP LaserJet", "HP printer firmware", "printer"),
 )
 
+# Makers that build one kind of device (first word of the IEEE name, lower case).
+MAKER_TYPES: dict[str, str] = {
+    "hikvision": "camera",
+    "dahua": "camera",
+    "axis": "camera",
+    "uniview": "camera",
+    "yealink": "voip-phone",
+    "yealink(xiamen)": "voip-phone",
+    "grandstream": "voip-phone",
+    "polycom": "voip-phone",
+    "snom": "voip-phone",
+    "fanvil": "voip-phone",
+    "canon": "printer",
+    "brother": "printer",
+    "kyocera": "printer",
+    "ricoh": "printer",
+    "xerox": "printer",
+    "lexmark": "printer",
+    "epson": "printer",
+    "zebra": "printer",
+    "pantum": "printer",
+    "espressif": "iot",
+    "vmware": "virtual-machine",
+    "xensource": "virtual-machine",
+}
+
+# Open TCP ports -> (operating system, device type, weight). The first row that fits wins.
+PORT_HINTS: tuple[tuple[frozenset[int], str | None, str, float], ...] = (
+    (frozenset({62078}), "iOS", "mobile", 0.6),
+    (frozenset({9100}), None, "printer", 0.6),
+    (frozenset({554}), None, "camera", 0.4),
+    (frozenset({135}), "Windows", "workstation", 0.6),
+    (frozenset({3389, 445}), "Windows", "workstation", 0.5),
+    (frozenset({3389}), "Windows", "workstation", 0.3),
+    (frozenset({445}), "Windows", "workstation", 0.2),
+)
+BANNER_HINTS: tuple[tuple[str, str], ...] = (
+    ("openssh_for_windows", "Windows"),
+    ("ubuntu", "Linux"),
+    ("debian", "Linux"),
+    ("raspbian", "Linux"),
+    ("openssh", "Linux"),
+    ("dropbear", "Linux"),
+)
 LLDP_HINTS: tuple[tuple[str, str], ...] = (
     ("phone", "voip-phone"),
     ("ap", "access-point"),
@@ -66,6 +115,8 @@ class ProfileSignals:
     vendor_class: str | None = None
     hostname: str | None = None
     lldp_system: str | None = None
+    open_ports: frozenset[int] = frozenset()
+    ssh_banner: str | None = None
 
 
 @dataclass(slots=True)
@@ -77,6 +128,32 @@ class Profile:
     reasons: list[str] = field(default_factory=list)
 
 
+def _maker_type(vendor: str) -> str | None:
+    words = vendor.lower().replace(",", " ").split()
+    return next((MAKER_TYPES[w] for w in words[:3] if w in MAKER_TYPES), None)
+
+
+def _from_ports(signals: ProfileSignals, result: Profile) -> float:
+    """What the device's own open ports and SSH greeting say. Never overrules its DHCP request."""
+    score = 0.0
+    banner = (signals.ssh_banner or "").lower()
+    for needle, os_name in BANNER_HINTS:
+        if needle in banner:
+            result.os = result.os or os_name
+            result.device_type = result.device_type or "workstation"
+            score += 0.4
+            result.reasons.append(f"SSH banner '{needle}'")
+            break
+    for ports, port_os, device_type, weight in PORT_HINTS:
+        if ports <= signals.open_ports:
+            result.os = result.os or port_os
+            result.device_type = result.device_type or device_type
+            score += weight
+            result.reasons.append(f"open port {', '.join(str(p) for p in sorted(ports))}")
+            break
+    return score
+
+
 def profile(signals: ProfileSignals) -> Profile:
     result = Profile()
     score = 0.0
@@ -85,6 +162,11 @@ def profile(signals: ProfileSignals) -> Profile:
         result.vendor, result.device_type = entry
         score += 0.3 if entry[1] else 0.15
         result.reasons.append(f"OUI {oui(signals.mac)} -> {entry[0]}")
+    elif name := vendor_of(signals.mac):
+        result.vendor = name
+        result.device_type = _maker_type(name)
+        score += 0.3 if result.device_type else 0.15
+        result.reasons.append(f"OUI {oui(signals.mac)} -> {name}")
     elif is_locally_administered(signals.mac):
         result.reasons.append("randomized (locally administered) MAC")
     if signals.dhcp_prl:
@@ -113,5 +195,6 @@ def profile(signals: ProfileSignals) -> Profile:
                 score += 0.3
                 result.reasons.append(f"LLDP system '{signals.lldp_system}'")
                 break
+    score += _from_ports(signals, result)
     result.confidence = round(min(score, 1.0), 2)
     return result

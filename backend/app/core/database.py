@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -23,8 +24,11 @@ class Database:
     def __init__(self, url: str, *, echo: bool = False, pool_size: int = 10, overflow: int = 10):
         kwargs: dict[str, object] = {"echo": echo, "pool_pre_ping": True}
         if url.startswith("sqlite"):
-            kwargs = {"echo": echo, "poolclass": StaticPool}
-            kwargs["connect_args"] = {"check_same_thread": False}
+            kwargs = {"echo": echo, "connect_args": {"check_same_thread": False}}
+            # A database in memory lives in its one connection. With a file, sharing one would let
+            # a finished reader roll back what another request is writing.
+            if make_url(url).database in {None, "", ":memory:"}:
+                kwargs["poolclass"] = StaticPool
         else:
             kwargs.update(pool_size=pool_size, max_overflow=overflow)
         self.url = url

@@ -113,6 +113,11 @@ class Settings(BaseSettings):
     nac_quarantine_vlan: int = 999
     nac_guest_vlan: int = 20
     radius_reference_server_enabled: bool = False
+    # Device list and port VLANs kept by the program itself, in the API process.
+    nac_sync_enabled: bool = False
+    nac_sync_interval_seconds: float = Field(default=15.0, ge=5, le=3600)  # NAC switches
+    nac_discover_interval_seconds: float = Field(default=60.0, ge=15, le=3600)  # the others
+    dhcp_probe_port: int = Field(default=0, ge=0, le=65535)  # UDP; 0 turns the listener off
 
     # --- alerting channels -------------------------------------------------------------
     smtp_host: str | None = None

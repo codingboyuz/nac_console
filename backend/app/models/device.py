@@ -96,6 +96,27 @@ class Device(UuidPkMixin, TimestampMixin, Base):
     group: Mapped[DeviceGroup | None] = relationship(lazy="raise")
 
 
+class SwitchGroup(UuidPkMixin, TimestampMixin, Base):
+    """A named set of switches on the "Switch ports" page. Unlike ``DeviceGroup`` it grants and
+    hides nothing, and a switch may be in several."""
+
+    __tablename__ = "switch_groups"
+
+    name: Mapped[str] = mapped_column(String(128), unique=True)
+    description: Mapped[str | None] = mapped_column(String(255))
+
+
+class SwitchGroupMember(Base):
+    __tablename__ = "switch_group_members"
+
+    group_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("switch_groups.id", ondelete="CASCADE"), primary_key=True
+    )
+    device_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+
+
 class SshHostKey(UuidPkMixin, TimestampMixin, Base):
     """Trust-on-first-use host key store. Mismatches create PENDING keys for approval."""
 

@@ -338,6 +338,18 @@ Re-read at the start of every session.
 - Alert texts name the real vendor; device pages refresh every 15 s; ports are read on first view.
 - CI: Bandit findings annotated, vulnerable packages updated.
 
+### Phase 21 - NAC devices without RADIUS, switch ports
+- `nac_sync` (API process, one leader) reads MAC tables: 15 s on switches with NAC on, 60 s on the
+  others, at once after a trap. `nac_devices` keeps the temporary list (`nac_candidates`): a row is
+  removed when the device is added to NAC or unplugged.
+- `nac_enforcer` puts access ports into the VLAN of their device through the guarded change path
+  (`change:nac.port_vlan`, not saved). Decision rules: `domain/nac/port_policy.py`; ADR 0003.
+- Automatic rules, isolation VLAN per switch, excluded ports, NAC journal (`prefix` on
+  `/logs/audit`), CSV export, switch groups and `/switch-ports`.
+- Identification: full IEEE MA-L list (`scripts/build_oui.py`), copies of DHCP requests
+  (`DHCP_PROBE_PORT`, listens only), a few TCP ports and the SSH banner; reasons are shown.
+- MAC search accepts parts and wildcards everywhere (`3a7f`, `5000*`).
+
 ## Open issues
 - Docker / compose cannot be executed on the build host (no Docker). See ASSUMPTIONS A1.
 - A real Celery worker against a real Redis broker was not run on the build host (no Redis); the task runs eagerly in tests.
