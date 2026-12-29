@@ -70,6 +70,24 @@ with open(path, "w", encoding="utf-8") as f:
 P
 }
 env_default() { [ -n "$(env_get "$1")" ] || env_set "$1" "$2"; }
+clean_env() {  # .env.example'dan qolgan <...> qiymatlarni olib tashlaydi: env_default haqiqiysini yozadi
+  local keep=""
+  # Baza shu parol bilan yaratilgan bo'lsa, uni almashtirish bazaga ulanishni buzadi.
+  if docker volume inspect huawei-nac_pgdata >/dev/null 2>&1; then keep=POSTGRES_PASSWORD; fi
+  KEEP=$keep python3 - "$ENV_FILE" <<'P'
+import os, re, sys
+path = sys.argv[1]
+lines = open(path, encoding="utf-8").read().splitlines()
+bad = {m[1] for m in (re.match(r"(\w+)=.*<[A-Z0-9_]+>", line) for line in lines) if m}
+bad.discard(os.environ["KEEP"])
+if bad:
+    if "JWT_SECRET" in bad:
+        bad.add("ENVIRONMENT")  # to'ldirilmagan shablon: undagi "dev" ham server uchun emas
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("".join(line + "\n" for line in lines if line.split("=", 1)[0] not in bad))
+    print("    to'ldirilmagan qiymatlar qaytadan yaratiladi:", ", ".join(sorted(bad)))
+P
+}
 token() { python3 -c 'import secrets; print(secrets.token_urlsafe(48))'; }
 
 check_system() {
@@ -116,6 +134,7 @@ write_env() {
     ok "mavjud .env saqlanadi"
   fi
   chmod 600 "$ENV_FILE"
+  clean_env
   [ -n "$IP" ] || IP=$(env_get CONTROLLER_IPS | cut -d, -f1)
   [ -n "$IP" ] || IP=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
   [ -n "$IP" ] || die "server IP manzili topilmadi: --ip bilan bering"
@@ -232,6 +251,43 @@ check_radius() {
   [ $rc = 0 ] || die "FreeRADIUS konfiguratsiyasi xato (ishlab turgan xizmatga tegilmadi)"
 }
 
+port_owner() {  # tcp|udp PORT: portni band qilgan dastur nomi (bo'sh = port bo'sh)
+  local flag=-lntpH out; [ "$1" = tcp ] || flag=-lnupH
+  out=$(ss "$flag" "sport = :$2" 2>/dev/null) || return 0
+  [ -n "$out" ] || return 0
+  out=$(sed -n 's/.*users:(("\([^"]*\)".*/\1/p' <<<"$out" | head -1)
+  [ -n "$out" ] || out="boshqa dastur"
+  echo "$out"
+}
+
+free_ports() {  # portlarni serverdagi boshqa dasturlardan bo'shatadi; o'z konteynerlarimizga tegmaydi
+  local unit port owner new
+  for unit in freeradius radiusd; do
+    if systemctl is-active --quiet "$unit" 2>/dev/null || systemctl is-enabled --quiet "$unit" 2>/dev/null; then
+      systemctl disable --now "$unit" >/dev/null 2>&1 || die "serverdagi eski $unit xizmati to'xtamadi: systemctl status $unit"
+      warn "serverda oldin o'rnatilgan $unit to'xtatildi: 1812/1813 portlari NAC Console'ga kerak"
+      warn "sozlamalari o'chirilmadi. Qaytarish: panelni to'xtatib, sudo systemctl enable --now $unit"
+    fi
+  done
+  if [ -z "$(compose ps --status running --quiet freeradius)" ]; then
+    for port in 1812 1813; do
+      owner=$(port_owner udp "$port")
+      [ -z "$owner" ] || die "UDP $port portini \"$owner\" band qilgan. Uni to'xtatib, skriptni qayta ishga tushiring (ko'rish: sudo ss -lnup)"
+    done
+  fi
+  port=$(env_get HTTP_PORT)
+  if [ "$(compose port proxy 80 2>/dev/null | sed 's/.*://')" != "$port" ]; then
+    owner=$(port_owner tcp "$port")
+    if [ -n "$owner" ]; then
+      [ -z "$HTTP_PORT" ] || die "$port portini \"$owner\" band qilgan: --http-port bilan boshqa port bering"
+      for new in 8080 8081 8088 8888; do [ -n "$(port_owner tcp "$new")" ] || break; new=""; done
+      [ -n "$new" ] || die "$port va zaxira portlar band: --http-port bilan bo'sh port bering"
+      env_set HTTP_PORT "$new"
+      warn "$port portini \"$owner\" band qilgan, unga tegilmadi: panel $new portida ochiladi"
+    fi
+  fi
+}
+
 start_stack() {
   say "5/6  Dasturni yig'ish va ishga tushirish (birinchi marta 5-15 daqiqa)"
   compose config --quiet
@@ -241,7 +297,14 @@ start_stack() {
   compose build --quiet frontend && ok "panel yig'ildi"
   check_radius
   ok "FreeRADIUS konfiguratsiyasi to'g'ri"
-  compose up -d --no-build --remove-orphans >/dev/null 2>&1 || { compose ps -a; die "konteynerlar ishga tushmadi: cd backend && docker compose logs"; }
+  free_ports
+  local log; log=$(mktemp)
+  if ! compose up -d --no-build --remove-orphans >"$log" 2>&1; then
+    compose ps -a
+    printf '\n' >&2; tail -5 "$log" >&2; rm -f "$log"
+    die "konteynerlar ishga tushmadi, sababi yuqorida (batafsil: cd backend && docker compose logs)"
+  fi
+  rm -f "$log"
   # Bog'langan fayl (users, clients.conf, sertifikat) o'zgarganini faqat qayta ishga tushganda o'qiydi.
   compose restart -t 3 freeradius proxy >/dev/null 2>&1
   local i

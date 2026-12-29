@@ -102,6 +102,7 @@ jobs:
 
   installer:
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Server installer (generated files, compose and FreeRADIUS configuration)
@@ -114,6 +115,39 @@ jobs:
           cd backend
           sudo docker compose config --quiet
           sudo docker compose run --rm --no-deps -T freeradius -XC | tail -3
+      # A server that already has its own FreeRADIUS, something on port 80 and an unfilled .env.
+      - name: Install on an occupied server
+        working-directory: .
+        shell: bash
+        run: |
+          (cd backend && sudo docker compose down -v --remove-orphans)
+          sudo rm -rf backend/.env deploy/state
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq freeradius >/dev/null
+          sudo systemctl enable --now freeradius
+          sudo ss -lnupH 'sport = :1812' | grep -q freeradius
+          sudo systemctl stop nginx apache2 2>/dev/null || true
+          mkdir -p "$RUNNER_TEMP/web"
+          sudo nohup python3 -m http.server 80 -d "$RUNNER_TEMP/web" >/dev/null 2>&1 &
+          sleep 2
+          cp backend/.env.example backend/.env
+          sudo ./deploy/install.sh
+          if systemctl is-active --quiet freeradius; then exit 1; fi
+          if systemctl is-enabled --quiet freeradius; then exit 1; fi
+          if sudo grep -oE '^[A-Z_]+=.*<[A-Z0-9_]+>' backend/.env; then exit 1; fi
+          sudo grep -qx ENVIRONMENT=prod backend/.env
+          sudo grep -qx HTTP_PORT=8080 backend/.env
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/login)" = 200
+          curl -fsS -o /dev/null http://127.0.0.1:80/ # the other program was left alone
+          sudo test -s deploy/state/admin.txt
+          cd backend
+          for s in backend worker beat postgres redis frontend proxy freeradius; do
+            test -n "$(sudo docker compose ps --status running --quiet "$s")" || { echo "$s is not running"; exit 1; }
+          done
+          # A second run keeps the secrets, the port and the running services.
+          before=$(sudo sha256sum .env)
+          sudo ../deploy/install.sh
+          test "$before" = "$(sudo sha256sum .env)"
 
   frontend:
     runs-on: ubuntu-24.04

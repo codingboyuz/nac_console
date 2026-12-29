@@ -131,6 +131,15 @@ Skript ketma-ket bajaradigan ishlar:
 
 Skriptni qayta ishga tushirish xavfsiz: mavjud parollar, kalitlar, sertifikatlar va foydalanuvchilar saqlanadi.
 
+**Server band bo'lsa, skript o'zi hal qiladi:**
+
+| Holat | Skript nima qiladi |
+|---|---|
+| Serverda oldindan FreeRADIUS o'rnatilgan | xizmatini to'xtatadi va avtomatik yonishini o'chiradi; paket va `/etc/freeradius` sozlamalari qoladi, lekin foydalanuvchi va switch'lari yangisiga ko'chirilmaydi |
+| 80-port band (nginx, apache ...) | u dasturga tegmaydi, panelni 8080 (yoki keyingi bo'sh) portda ochadi |
+| `backend/.env` da `<...>` qiymatlar qolgan | ularni qaytadan yaratadi; mavjud bazaning paroliga tegmaydi |
+| 1812/1813 ni boshqa dastur band qilgan | to'xtaydi va dastur nomini aytadi |
+
 ### 2.3 O'rnatishdan keyin
 
 ```bash
@@ -779,6 +788,8 @@ Ulangan qurilmalar keyingi qayta tekshiruvgacha ishlayveradi.
 | Belgi | Sabab | Yechim |
 |---|---|---|
 | Panel ochilmaydi | xizmat turmagan | `sudo docker compose ps`, keyin `sudo docker compose logs proxy frontend backend` |
+| `credential key 'k1' is not valid base64` | `.env.example` to'ldirilmay nusxalangan | `sudo ./deploy/install.sh` ni qayta ishga tushiring |
+| `address already in use` | port boshqa dasturda | `sudo ./deploy/install.sh` ni qayta ishga tushiring; qaysi dastur ekanini `sudo ss -lntup` ko'rsatadi |
 | `IncompatiblePeer` | switch juda eski SSH algoritmlarini ishlatadi | loyihada `paramiko 4` bor, IOS 15.2 ishlaydi. Baribir chiqsa, switch'da RSA 2048 kalit yarating yoki yangilang |
 | `AUTH_FAILED` | login, parol yoki enable xato | switch'ga qo'lda SSH qiling, credential'ni to'g'rilang |
 | `host_key_mismatch` | switch almashgan yoki kaliti qayta yaratilgan | sababini bilsangiz, qurilma sahifasida yangi kalitni tasdiqlang |
