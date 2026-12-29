@@ -160,7 +160,7 @@ jobs:
         shell: bash
         run: |
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq eapoltest >/dev/null
-          sudo ./deploy/install.sh --subnets 172.28.0.0/24
+          ip=$(sudo sed -n 's/^CONTROLLER_IPS=//p' backend/.env) # inside the subnet FreeRADIUS answers
           sudo ./deploy/radius-cert.sh add test-laptop | tee cert.txt
           pw=$(sed -n 's/^Parol: *//p' cert.txt)
           sudo cp deploy/state/radius/clients/test-laptop.p12 client.p12
@@ -169,9 +169,12 @@ jobs:
           secret=$(sudo sed -n 's/^RADIUS_SHARED_SECRET=//p' backend/.env)
           try() {
             printf 'network={\n key_mgmt=IEEE8021X\n eap=TLS\n identity="%s"\n ca_cert="ca.pem"\n private_key="client.p12"\n private_key_passwd="%s"\n}\n' "$1" "$pw" > eap.conf
-            timeout 30 eapol_test -c eap.conf -a 172.28.0.50 -s "$secret" -t 15 -M 02:00:00:00:00:01 > eap.log 2>&1
+            timeout 30 eapol_test -c eap.conf -a "$ip" -s "$secret" -t 15 -M 02:00:00:00:00:01 > eap.log 2>&1
           }
-          try test-laptop || { tail -40 eap.log; (cd backend && sudo docker compose logs --tail 60 freeradius backend); exit 1; }
+          try test-laptop || {
+            { grep -vi -e key -e secret eap.log | tail -8; (cd backend && sudo docker compose logs --no-log-prefix --tail 12 freeradius); } | cut -c1-300 | sed 's/^/::error::/'
+            exit 1
+          }
           if try somebody-else; then echo "another name was accepted"; exit 1; fi
           sudo ./deploy/radius-cert.sh list | grep -E 'test-laptop +amalda'
           sudo ./deploy/radius-cert.sh revoke test-laptop
@@ -189,7 +192,7 @@ jobs:
           (cd backend && sudo docker compose down -v --remove-orphans)
           sudo rm -rf backend/.env deploy/state
           if sudo ./deploy/restore.sh "$file"; then echo "no confirmation was asked"; exit 1; fi
-          sudo ./deploy/restore.sh "$file" --yes
+          sudo ./deploy/restore.sh "$file" --yes > restore.log 2>&1 || { tail -9 restore.log | sed 's/^/::error::/'; exit 1; }
           curl -fsS -o /dev/null -H 'content-type: application/json' \
             -d "{\"username\":\"admin\",\"password\":\"$pass\"}" http://127.0.0.1:8000/api/v1/auth/login
           sudo ./deploy/radius-cert.sh list | grep -E 'test-laptop +bekor'
