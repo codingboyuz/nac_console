@@ -41,7 +41,7 @@ def test_huawei_adapters_keep_commit_semantics() -> None:
 
 
 def test_every_query_has_a_huawei_command() -> None:
-    for query in set(Q) - {Q.CDP}:  # a Cisco protocol
+    for query in set(Q) - {Q.CDP, Q.TRUNK_ENCAPSULATION}:  # Cisco only
         assert HUAWEI_VRP.supports(query), query
 
 

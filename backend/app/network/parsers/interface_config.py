@@ -31,7 +31,17 @@ class InterfaceConfig:
     shutdown: bool = False
     stp_edged: bool = False
     dhcp_trusted: bool = False
+    # The port negotiates ISL/802.1Q: trunk mode is refused until an encapsulation is set.
+    trunk_negotiates: bool = False
     lines: list[str] = field(default_factory=list)
+
+
+_NEGOTIATES = re.compile(r"^Administrative Trunking Encapsulation:\s*negotiate\s*$", re.M | re.I)
+
+
+def negotiates_trunk_encapsulation(text: str | None) -> bool:
+    """'show interfaces X switchport'; switches without ISL always answer 'dot1q' here."""
+    return bool(_NEGOTIATES.search("\n".join(clean_lines(text))))
 
 
 def parse_interface_config(text: str | None) -> InterfaceConfig:  # noqa: PLR0912 - flat dispatch

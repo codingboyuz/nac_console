@@ -14,7 +14,7 @@ from app.network.builders import cli_l2
 from app.network.builders.netconf_vlan import vlan_create_xml, vlan_delete_xml
 from app.network.builders.plan import ConfigPlan
 from app.network.parsers import VlanInfo
-from app.network.parsers.interface_config import InterfaceConfig
+from app.network.parsers.interface_config import InterfaceConfig, negotiates_trunk_encapsulation
 from app.network.platforms import Q, adapter_of
 from app.services.change_service import ChangeOptions, ChangeResult, ChangeService
 from app.services.collection_service import CollectionService
@@ -161,16 +161,29 @@ class VlanService(L2Base):
     ) -> ChangeResult:
         device = await self._device(principal, device_id)
         current = await self.interface_config(principal, device, req.interface)
-        plan = adapter_of(device).l2.set_port_mode(
-            req.interface,
-            req.mode,
-            current,
-            access_vlan=req.access_vlan,
-            trunk_vlans=req.trunk_vlans,
-            pvid=req.pvid,
-            tagged=req.tagged,
-            untagged=req.untagged,
-        )
+        adapter = adapter_of(device)
+        if (
+            req.mode == "trunk"
+            and current.link_type != "trunk"
+            and adapter.supports(Q.TRUNK_ENCAPSULATION)
+        ):
+            name = normalize_interface(req.interface)
+            current.trunk_negotiates = negotiates_trunk_encapsulation(
+                await self._collection.query(device, Q.TRUNK_ENCAPSULATION, principal, name=name)
+            )
+        try:
+            plan = adapter.l2.set_port_mode(
+                req.interface,
+                req.mode,
+                current,
+                access_vlan=req.access_vlan,
+                trunk_vlans=req.trunk_vlans,
+                pvid=req.pvid,
+                tagged=req.tagged,
+                untagged=req.untagged,
+            )
+        except ValueError as exc:  # e.g. hybrid mode on Cisco IOS
+            raise ValidationFailed(str(exc)) from exc
         return await self._apply(principal, ctx, device, plan, options)
 
     async def trunk_vlans(

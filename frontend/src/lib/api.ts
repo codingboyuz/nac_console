@@ -1,4 +1,5 @@
 import type { Problem } from "./types";
+import { validationText } from "./validation-text";
 
 export class ApiError extends Error {
   status: number;
@@ -49,6 +50,8 @@ async function request<T>(
       const data = await res.json();
       if (data && typeof data === "object") {
         problem = { ...problem, ...data };
+        const fields = validationText(problem.details);
+        if (problem.code === "validation_failed" && fields) problem.message = fields;
         if (Array.isArray(data.detail)) {
           problem.detail = data.detail
             .map((d: { loc?: unknown[]; msg?: string }) => `${(d.loc ?? []).slice(1).join(".")}: ${d.msg}`)

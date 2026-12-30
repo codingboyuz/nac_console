@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.core.exceptions import AppError, RateLimited
 from app.core.logging import get_logger
 from app.core.redaction import redact
+from app.domain.interfaces import InvalidInterfaceName
 
 PROBLEM_JSON = "application/problem+json"
 log = get_logger(__name__)
@@ -81,6 +82,17 @@ async def _validation_error(request: Request, exc: Exception) -> JSONResponse:
     )
 
 
+async def _invalid_interface(request: Request, exc: Exception) -> JSONResponse:
+    """An interface name in the path is only parsed inside the services."""
+    return problem(
+        request,
+        status=422,
+        code="validation_failed",
+        title="Validation failed",
+        message=str(exc),
+    )
+
+
 async def _http_error(request: Request, exc: Exception) -> JSONResponse:
     if not isinstance(exc, StarletteHTTPException):
         raise exc
@@ -108,5 +120,6 @@ async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, _app_error)
     app.add_exception_handler(RequestValidationError, _validation_error)
+    app.add_exception_handler(InvalidInterfaceName, _invalid_interface)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(Exception, _unhandled)

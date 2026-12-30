@@ -40,6 +40,8 @@ class Q(StrEnum):
     INTERFACES = "interfaces"
     INTERFACE = "interface"  # {name}
     INTERFACE_CONFIG = "interface_config"  # {name}
+    # {name}; only where a port may negotiate ISL and so refuse trunk mode
+    TRUNK_ENCAPSULATION = "trunk_encapsulation"
     MAC_TABLE = "mac_table"
     MAC_AGING = "mac_aging"
     ARP = "arp"

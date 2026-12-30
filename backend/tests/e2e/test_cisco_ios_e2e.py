@@ -112,6 +112,40 @@ async def test_vlan_and_port_changes(client: AsyncClient, auth_headers: Any, cis
     assert "switchport access vlan 300" in state.interfaces["GigabitEthernet1/0/5"]
 
 
+@pytest.mark.parametrize("isl", [True, False])
+async def test_trunk_mode_with_and_without_isl(
+    client: AsyncClient, auth_headers: Any, cisco: Any, isl: bool
+) -> None:
+    """ISL-capable switches refuse trunk mode without dot1q; the others refuse the dot1q line."""
+    srv, state = cisco
+    state.isl = isl
+    headers = await auth_headers(Role.NETWORK_ADMIN)
+    dev_id = await _register(client, headers, srv, state)
+    url = f"/api/v1/devices/{dev_id}/interfaces/GigabitEthernet1/0/5/vlan"
+    body = {"mode": "trunk", "trunk_vlans": "10,20"}
+    resp = await client.put(url, json=body, headers=headers)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "applied"
+    port = state.interfaces["GigabitEthernet1/0/5"]
+    assert "switchport mode trunk" in port
+    assert ("switchport trunk encapsulation dot1q" in port) is isl
+
+
+async def test_bad_port_requests_are_not_server_errors(
+    client: AsyncClient, auth_headers: Any, cisco: Any
+) -> None:
+    srv, state = cisco
+    headers = await auth_headers(Role.NETWORK_ADMIN)
+    dev_id = await _register(client, headers, srv, state)
+    base = f"/api/v1/devices/{dev_id}/interfaces"
+    name = await client.put(f"{base}/bogus/vlan", json={"mode": "trunk"}, headers=headers)
+    assert name.status_code == 422, name.text
+    assert "bogus" in name.json()["message"]
+    hybrid = await client.put(f"{base}/Gi1/0/5/vlan", json={"mode": "hybrid"}, headers=headers)
+    assert hybrid.status_code == 422, hybrid.text
+    assert "hybrid" in hybrid.json()["message"]
+
+
 async def test_command_classification(client: AsyncClient, auth_headers: Any, cisco: Any) -> None:
     srv, state = cisco
     admin = await auth_headers(Role.NETWORK_ADMIN)

@@ -37,7 +37,7 @@ def test_adapter_has_no_rollback_timer() -> None:
     assert not adapter.supports_rollback_timer
     assert adapter.command(Q.CPU) == "show system resources"
     assert "telnet" not in adapter.drivers
-    for query in Q:
+    for query in set(Q) - {Q.TRUNK_ENCAPSULATION}:  # NX-OS has no ISL
         assert adapter.supports(query), query
 
 

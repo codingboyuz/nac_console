@@ -29,6 +29,7 @@ COMMANDS: dict[Q, str] = {
     Q.INTERFACES: "show interfaces",
     Q.INTERFACE: "show interfaces {name}",
     Q.INTERFACE_CONFIG: "show running-config interface {name}",
+    Q.TRUNK_ENCAPSULATION: "show interfaces {name} switchport",
     Q.MAC_TABLE: "show mac address-table",
     Q.MAC_AGING: "show mac address-table aging-time",
     Q.ARP: "show ip arp",

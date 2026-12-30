@@ -102,6 +102,9 @@ def set_port_mode(
         raise ValueError("Cisco IOS has no hybrid port mode; use access or trunk")
     name = normalize_interface(interface)
     body: list[str] = []
+    set_dot1q = mode == "trunk" and current.link_type != mode and current.trunk_negotiates
+    if set_dot1q:
+        body.append("switchport trunk encapsulation dot1q")
     if current.link_type != mode:
         body.append(f"switchport mode {mode}")
     if (
@@ -119,10 +122,15 @@ def set_port_mode(
                 body.append(f"switchport trunk allowed vlan {to_cisco_ranges(sorted(wanted))}")
         if pvid is not None and current.trunk_pvid != validate_vlan_id(pvid):
             body.append(f"switchport trunk native vlan {pvid}")
+    restore = _restore_port(current) if body else []
+    if set_dot1q:
+        # Trunk mode has to go first: IOS keeps the encapsulation of a port that is a trunk.
+        leave = [] if current.link_type else ["no switchport mode"]
+        restore = [*leave, *restore, "no switchport trunk encapsulation"]
     return ConfigPlan(
         "interface.port_mode",
         _iface(name, body),
-        _iface(name, _restore_port(current)) if body else (),
+        _iface(name, restore),
         summary=f"{name} -> {mode}",
     )
 

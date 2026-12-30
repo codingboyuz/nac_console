@@ -39,6 +39,20 @@ test("a new switch is added and can be found by its address", async ({ page }) =
   await expect(page.getByRole("link", { name: "SW-CORE-01" })).toHaveCount(0);
 });
 
+test("a refused form names the wrong fields", async ({ page }) => {
+  await page.goto("/devices");
+  await page.getByRole("button", { name: "Qurilma qo'shish" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Hostname *").fill("SW 1");
+  await form.getByLabel("Boshqaruv IP *").fill("192.0.2.300");
+  await form.getByLabel("Uplink portlar").fill("uplink");
+  await form.getByRole("button", { name: "Saqlash" }).click();
+  await expect(page.getByText(/Hostname: noto'g'ri belgi bor/)).toBeVisible();
+  await expect(page.getByText(/Boshqaruv IP: IP manzil noto'g'ri/)).toBeVisible();
+  await expect(page.getByText(/Uplink portlar: port/)).toBeVisible();
+  await expect(form).toBeVisible(); // what was typed is still there
+});
+
 test("a VLAN is previewed, created and deleted on the switch", async ({ page }) => {
   await openDevice(page, "SW-VLAN-01");
   await page.getByRole("tab", { name: "VLAN" }).click();

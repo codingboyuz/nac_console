@@ -170,6 +170,7 @@ class CiscoState:
     interfaces: dict[str, list[str]] = field(default_factory=dict)
     global_lines: list[str] = field(default_factory=list)
     archive: bool = True
+    isl: bool = False  # ports negotiate ISL/802.1Q, as on Catalyst 3560/3750 and vIOS-L2
     revert_pending: bool = False
     confirmed: int = 0
     saved: int = 0
@@ -418,9 +419,26 @@ class CiscoIosEmulator:
             return self.state.render_running()
         if cmd in self.state.outputs:
             return self.state.outputs[cmd]
+        if cmd.startswith("show interfaces ") and cmd.endswith(" switchport"):
+            return self._switchport(cmd.split()[2])
         if cmd.startswith(("show processes cpu", "show processes memory")):
             return "CPU utilization for five seconds: 7%/1%; one minute: 6%; five minutes: 5%"
         return INVALID
+
+    def _switchport(self, interface: str) -> str:
+        try:
+            body = self.state.interfaces.get(normalize_interface(interface), [])
+        except InvalidInterfaceName:
+            return INVALID
+        fixed = "switchport trunk encapsulation dot1q" in body or not self.state.isl
+        return CRLF.join(
+            [
+                f"Name: {interface}",
+                "Switchport: Enabled",
+                f"Administrative Trunking Encapsulation: {'dot1q' if fixed else 'negotiate'}",
+                "Operational Trunking Encapsulation: native",
+            ]
+        )
 
     # --- configuration -------------------------------------------------------------------
     def _config(self, cmd: str) -> str:
@@ -447,7 +465,19 @@ class CiscoIosEmulator:
             self.state.vlans[int(context[4:])] = cmd.removeprefix("name ")
             return ""
         if self.mode == "config-if" and context is not None:
-            self._apply_body(self.state.interfaces.setdefault(context, []), cmd)
+            body = self.state.interfaces.setdefault(context, [])
+            if cmd.startswith("switchport trunk encapsulation") and not self.state.isl:
+                return INVALID
+            if (
+                cmd == "switchport mode trunk"
+                and self.state.isl
+                and "switchport trunk encapsulation dot1q" not in body
+            ):
+                return (
+                    "Command rejected: An interface whose trunk encapsulation is "
+                    '"Auto" can not be configured to "trunk" mode.'
+                )
+            self._apply_body(body, cmd)
             return ""
         if self.mode == "config-vlan" and context is None:  # SMB 'vlan database'
             spec = cmd.removeprefix("no vlan ").removeprefix("vlan ")

@@ -16,7 +16,10 @@ from app.domain.platforms import CommitModel, Platform, RollbackTimer
 from app.network.builders.cli_acl import AclDefinition
 from app.network.builders.cli_nac import NacProvisionSpec
 from app.network.builders.cli_routing import PrefixEntry, StaticRoute
-from app.network.parsers.interface_config import InterfaceConfig
+from app.network.parsers.interface_config import (
+    InterfaceConfig,
+    negotiates_trunk_encapsulation,
+)
 from app.network.platforms import Q, adapter_for
 from app.network.platforms.cisco_ios import builders_acl as acl
 from app.network.platforms.cisco_ios import builders_l2 as l2
@@ -285,6 +288,39 @@ def test_port_mode_access_and_trunk() -> None:
     assert "switchport trunk native vlan 100" in trunk.lines
     with pytest.raises(ValueError, match="hybrid"):
         l2.set_port_mode("Gi1/0/1", "hybrid", InterfaceConfig())
+
+
+def test_trunk_mode_sets_dot1q_only_where_isl_is_negotiated() -> None:
+    line = "switchport trunk encapsulation dot1q"
+    plain = l2.set_port_mode("Gi0/2", "trunk", InterfaceConfig(), trunk_vlans=[10])
+    assert line not in plain.lines
+    fresh = l2.set_port_mode(
+        "Gi0/2", "trunk", InterfaceConfig(trunk_negotiates=True), trunk_vlans=[10]
+    )
+    assert fresh.lines[1:3] == (line, "switchport mode trunk")
+    assert fresh.rollback[1:] == (
+        "no switchport mode",
+        "no switchport trunk encapsulation",
+        "exit",
+    )
+    access = InterfaceConfig(link_type="access", default_vlan=20, trunk_negotiates=True)
+    assert l2.set_port_mode("Gi0/2", "trunk", access).rollback[1:] == (
+        "switchport mode access",
+        "switchport access vlan 20",
+        "no switchport trunk encapsulation",
+        "exit",
+    )
+    assert line not in l2.set_port_mode("Gi0/2", "access", access, access_vlan=10).lines
+
+
+@pytest.mark.parametrize(("value", "expected"), [("negotiate", True), ("dot1q", False)])
+def test_trunk_encapsulation_of_show_switchport(value: str, expected: bool) -> None:
+    text = (
+        "Name: Gi0/2\r\nSwitchport: Enabled\r\n"
+        f"Administrative Trunking Encapsulation: {value}\r\n"
+        "Operational Trunking Encapsulation: native\r\nNegotiation of Trunking: On\r\n"
+    )
+    assert negotiates_trunk_encapsulation(text) is expected
 
 
 def test_trunk_add_remove_against_all_vlans() -> None:
