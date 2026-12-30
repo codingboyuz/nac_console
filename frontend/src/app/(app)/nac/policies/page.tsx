@@ -186,15 +186,15 @@ function PolicyEditor({ policy, onClose }: { policy: Policy | null; onClose: () 
   };
 
   return (
-    <Modal open onClose={onClose} title={policy ? `Tahrirlash: ${policy.name}` : "Yangi siyosat"} wide footer={<Button onClick={save} loading={mut.isPending}>Saqlash</Button>}>
+    <Modal open onClose={onClose} title={policy ? `Tahrirlash: ${policy.name}` : "Yangi siyosat"} wide footer={<Button onClick={save} loading={mut.isPending} disabled={!name.trim() || priority === ""}>Saqlash</Button>}>
       <div className="space-y-3">
         {err && <Alert tone="danger">{err}</Alert>}
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Nomi" className="sm:col-span-2">
-            <Input value={name} onChange={(e) => setName(e.target.value)} />
+            <Input required value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           <Field label="Ustuvorlik" hint="Kichik raqam = yuqori ustuvorlik">
-            <Input type="number" value={priority} onChange={(e) => setPriority(e.target.value)} />
+            <Input required type="number" value={priority} onChange={(e) => setPriority(e.target.value)} />
           </Field>
         </div>
         <Field label="Tavsif">
@@ -212,7 +212,7 @@ function PolicyEditor({ policy, onClose }: { policy: Policy | null; onClose: () 
                 ))}
               </Select>
             </div>
-            <Textarea rows={12} value={condition} onChange={(e) => setCondition(e.target.value)} />
+            <Textarea required aria-label="Shart (JSON)" rows={12} value={condition} onChange={(e) => setCondition(e.target.value)} />
           </div>
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -224,7 +224,7 @@ function PolicyEditor({ policy, onClose }: { policy: Policy | null; onClose: () 
                 ))}
               </Select>
             </div>
-            <Textarea rows={12} value={action} onChange={(e) => setAction(e.target.value)} />
+            <Textarea required aria-label="Amal (JSON)" rows={12} value={action} onChange={(e) => setAction(e.target.value)} />
           </div>
         </div>
         <p className="text-xs text-slate-500">
@@ -272,8 +272,8 @@ function SimulateModal({ onClose }: { onClose: () => void }) {
     <Modal open onClose={onClose} title="Siyosat simulyatsiyasi (dry-run)" wide footer={<Button onClick={() => mut.mutate()} loading={mut.isPending} disabled={!f.mac}>Hisoblash</Button>}>
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="MAC *" className="sm:col-span-2">
-            <Input className="font-mono" value={f.mac} onChange={(e) => set("mac", e.target.value)} placeholder="00:e0:fc:12:34:56" />
+          <Field label="MAC" className="sm:col-span-2">
+            <Input required className="font-mono" value={f.mac} onChange={(e) => set("mac", e.target.value)} placeholder="00:e0:fc:12:34:56" />
           </Field>
           <Field label="Auth usuli">
             <Select value={f.auth_method} onChange={(e) => set("auth_method", e.target.value as SimulateIn["auth_method"])}>

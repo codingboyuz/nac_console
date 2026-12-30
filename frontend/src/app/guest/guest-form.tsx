@@ -62,7 +62,7 @@ export function GuestForm() {
     );
   }
   return (
-    <form onSubmit={submit} className="space-y-5">
+    <form data-quiet onSubmit={submit} className="space-y-5">
       <h1 className="wide text-2xl font-semibold text-slate-900">Tarmoqqa kirish</h1>
       <p className="text-slate-600">Xodim bergan kodni yozing.</p>
       {!status.recognised && <Alert tone="warn">Qurilmangiz hali aniqlanmadi, odatda bir daqiqa ketadi. Sahifani yopmang.</Alert>}

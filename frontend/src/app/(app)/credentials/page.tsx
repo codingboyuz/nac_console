@@ -131,22 +131,37 @@ function CredentialForm({ credential, onClose }: { credential?: Credential; onCl
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  // An existing credential keeps what is left blank, so only a new one has required fields.
+  const needed: Partial<Record<keyof CredentialCreate, boolean>> = credential
+    ? {}
+    : {
+        name: true,
+        username: f.kind !== "snmp_v2c",
+        password: f.kind === "omada_api" || (f.kind === "cli" && !f.private_key),
+        controller_url: f.kind === "omada_api",
+        omadac_id: f.kind === "omada_api",
+        community: f.kind === "snmp_v2c",
+        auth_protocol: f.kind === "snmp_v3",
+        auth_key: f.kind === "snmp_v3",
+        priv_protocol: f.kind === "snmp_v3" && !!f.priv_key,
+      };
+  const missing = Object.entries(needed).some(([k, on]) => on && !f[k as keyof CredentialCreate]);
   const secret = (k: keyof CredentialCreate, label: string, multiline = false) => (
     <Field label={label} hint={credential ? "Bo'sh = o'zgarmaydi" : undefined}>
       {multiline ? (
-        <Textarea rows={4} value={(f[k] as string) ?? ""} onChange={(e) => set(k, e.target.value as never)} />
+        <Textarea required={!!needed[k]} rows={4} value={(f[k] as string) ?? ""} onChange={(e) => set(k, e.target.value as never)} />
       ) : (
-        <Input type="password" autoComplete="new-password" value={(f[k] as string) ?? ""} onChange={(e) => set(k, e.target.value as never)} />
+        <Input type="password" autoComplete="new-password" required={!!needed[k]} value={(f[k] as string) ?? ""} onChange={(e) => set(k, e.target.value as never)} />
       )}
     </Field>
   );
 
   return (
-    <Modal open onClose={onClose} title={credential ? `Yangilash: ${credential.name}` : "Yangi credential"} footer={<Button onClick={() => mut.mutate()} loading={mut.isPending} disabled={!f.name}>Saqlash</Button>}>
+    <Modal open onClose={onClose} title={credential ? `Yangilash: ${credential.name}` : "Yangi credential"} footer={<Button onClick={() => mut.mutate()} loading={mut.isPending} disabled={missing}>Saqlash</Button>}>
       <div className="space-y-3">
         <Alert tone="info">Saqlangandan keyin maxfiy qiymatlarni ko&apos;rib bo&apos;lmaydi — ular faqat qurilmaga ulanishda deshifrlanadi.</Alert>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Nomi"><Input value={f.name ?? ""} onChange={(e) => set("name", e.target.value)} disabled={!!credential} /></Field>
+          <Field label="Nomi"><Input required value={f.name ?? ""} onChange={(e) => set("name", e.target.value)} disabled={!!credential} /></Field>
           <Field label="Tur">
             <Select value={f.kind} onChange={(e) => set("kind", e.target.value as CredentialCreate["kind"])} disabled={!!credential}>
               <option value="cli">cli (SSH/Telnet)</option>
@@ -159,7 +174,7 @@ function CredentialForm({ credential, onClose }: { credential?: Credential; onCl
         <Field label="Tavsif"><Input value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} /></Field>
         {f.kind === "cli" && (
           <>
-            <Field label="Foydalanuvchi"><Input value={f.username ?? ""} onChange={(e) => set("username", e.target.value)} /></Field>
+            <Field label="Foydalanuvchi"><Input required={!!needed.username} value={f.username ?? ""} onChange={(e) => set("username", e.target.value)} /></Field>
             {secret("password", "Parol")}
             {secret("super_password", "super paroli (ixtiyoriy)")}
             {secret("private_key", "SSH private key (ixtiyoriy)", true)}
@@ -173,15 +188,15 @@ function CredentialForm({ credential, onClose }: { credential?: Credential; onCl
             </Alert>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Controller URL">
-                <Input value={f.controller_url ?? ""} onChange={(e) => set("controller_url", e.target.value)} placeholder="https://omada.example:8043" disabled={!!credential} />
+                <Input required value={f.controller_url ?? ""} onChange={(e) => set("controller_url", e.target.value)} placeholder="https://omada.example:8043" disabled={!!credential} />
               </Field>
               <Field label="Omada ID (omadacId)">
-                <Input value={f.omadac_id ?? ""} onChange={(e) => set("omadac_id", e.target.value)} disabled={!!credential} />
+                <Input required value={f.omadac_id ?? ""} onChange={(e) => set("omadac_id", e.target.value)} disabled={!!credential} />
               </Field>
               <Field label="Site nomi" hint="Bitta site bo'lsa bo'sh qoldiring">
                 <Input value={f.omada_site ?? ""} onChange={(e) => set("omada_site", e.target.value)} disabled={!!credential} />
               </Field>
-              <Field label="Client ID"><Input value={f.username ?? ""} onChange={(e) => set("username", e.target.value)} /></Field>
+              <Field label="Client ID"><Input required={!!needed.username} value={f.username ?? ""} onChange={(e) => set("username", e.target.value)} /></Field>
             </div>
             {secret("password", "Client Secret")}
           </>
@@ -189,10 +204,10 @@ function CredentialForm({ credential, onClose }: { credential?: Credential; onCl
         {f.kind === "snmp_v2c" && secret("community", "Community")}
         {f.kind === "snmp_v3" && (
           <>
-            <Field label="Foydalanuvchi"><Input value={f.username ?? ""} onChange={(e) => set("username", e.target.value)} /></Field>
+            <Field label="Foydalanuvchi"><Input required={!!needed.username} value={f.username ?? ""} onChange={(e) => set("username", e.target.value)} /></Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Auth protokol">
-                <Select value={f.auth_protocol ?? ""} onChange={(e) => set("auth_protocol", (e.target.value || null) as CredentialCreate["auth_protocol"])} disabled={!!credential}>
+                <Select required value={f.auth_protocol ?? ""} onChange={(e) => set("auth_protocol", (e.target.value || null) as CredentialCreate["auth_protocol"])} disabled={!!credential}>
                   <option value="">—</option>
                   {["SHA", "SHA224", "SHA256", "SHA384", "SHA512", "MD5"].map((x) => (
                     <option key={x}>{x}</option>
@@ -200,7 +215,7 @@ function CredentialForm({ credential, onClose }: { credential?: Credential; onCl
                 </Select>
               </Field>
               <Field label="Priv protokol">
-                <Select value={f.priv_protocol ?? ""} onChange={(e) => set("priv_protocol", (e.target.value || null) as CredentialCreate["priv_protocol"])} disabled={!!credential}>
+                <Select required={!!needed.priv_protocol} value={f.priv_protocol ?? ""} onChange={(e) => set("priv_protocol", (e.target.value || null) as CredentialCreate["priv_protocol"])} disabled={!!credential}>
                   <option value="">—</option>
                   {["AES128", "AES192", "AES256", "DES"].map((x) => (
                     <option key={x}>{x}</option>
@@ -240,8 +255,8 @@ function DeviceGroups() {
   return (
     <Card title="Qurilma guruhlari (RBAC scope)" bodyClassName="p-0">
       {can(P.DEVICES_WRITE) && (
-        <div className="flex flex-wrap items-end gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-2.5">
-          <Field label="Nomi"><Input value={name} onChange={(e) => setName(e.target.value)} className="w-56" /></Field>
+        <div data-quiet className="flex flex-wrap items-end gap-2 border-b border-slate-200 bg-slate-50/60 px-3 py-2.5">
+          <Field label="Nomi"><Input required value={name} onChange={(e) => setName(e.target.value)} className="w-56" /></Field>
           <Field label="Sayt"><Input value={site} onChange={(e) => setSite(e.target.value)} className="w-48" /></Field>
           <Button onClick={() => create.mutate()} disabled={!name} loading={create.isPending}>Qo&apos;shish</Button>
         </div>

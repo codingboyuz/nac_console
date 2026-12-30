@@ -135,10 +135,10 @@ export function DeviceForm({ open, onClose, device }: { open: boolean; onClose: 
       <form id="device-form" onSubmit={submit} className="space-y-5">
         <FormSection title="Asosiy ma'lumotlar" description="Qurilma nomi, manzili va platformasi">
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Hostname *">
+            <Field label="Hostname">
               <Input value={f.hostname} onChange={(e) => set("hostname", e.target.value)} required />
             </Field>
-            <Field label="Boshqaruv IP *">
+            <Field label="Boshqaruv IP">
               <Input value={f.mgmt_ip} onChange={(e) => set("mgmt_ip", e.target.value)} required placeholder="192.0.2.10" />
             </Field>
             <Field label="Platforma (vendor)">

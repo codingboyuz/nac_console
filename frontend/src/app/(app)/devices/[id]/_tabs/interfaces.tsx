@@ -224,7 +224,7 @@ function InterfaceEditor({
           <Button variant="secondary" onClick={onClose}>
             Bekor qilish
           </Button>
-          <Button onClick={go}>Preview (dry-run)</Button>
+          <Button onClick={go} disabled={(kind === "trunk" && !add && !remove) || (kind === "speed" && !auto && !speed && !duplex)}>Preview (dry-run)</Button>
         </>
       }
     >
@@ -275,10 +275,10 @@ function InterfaceEditor({
         {kind === "trunk" && (
           <>
             <Field label="Qo'shish" hint="Masalan: 30 40 to 45">
-              <Input value={add} onChange={(e) => setAdd(e.target.value)} />
+              <Input required={!remove} value={add} onChange={(e) => setAdd(e.target.value)} />
             </Field>
             <Field label="Olib tashlash">
-              <Input value={remove} onChange={(e) => setRemove(e.target.value)} />
+              <Input required={!add} value={remove} onChange={(e) => setRemove(e.target.value)} />
             </Field>
           </>
         )}
@@ -298,7 +298,7 @@ function InterfaceEditor({
             {!auto && (
               <>
                 <Field label="Tezlik (Mbps)">
-                  <Select value={speed} onChange={(e) => setSpeed(e.target.value)}>
+                  <Select required={!duplex} value={speed} onChange={(e) => setSpeed(e.target.value)}>
                     <option value="">—</option>
                     {[10, 100, 1000, 10000].map((s) => (
                       <option key={s}>{s}</option>
@@ -306,7 +306,7 @@ function InterfaceEditor({
                   </Select>
                 </Field>
                 <Field label="Duplex">
-                  <Select value={duplex} onChange={(e) => setDuplex(e.target.value)}>
+                  <Select required={!speed} value={duplex} onChange={(e) => setDuplex(e.target.value)}>
                     <option value="">—</option>
                     <option>full</option>
                     <option>half</option>

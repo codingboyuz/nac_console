@@ -206,7 +206,7 @@ function GroupModal({ group, onClose, onSaved }: { group: SwitchGroup | null; on
       }
     >
       <div className="space-y-3">
-        <Field label="Guruh nomi"><Input autoFocus maxLength={128} placeholder="Masalan: 1-qavat" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label="Guruh nomi"><Input required autoFocus maxLength={128} placeholder="Masalan: 1-qavat" value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Izoh (ixtiyoriy)"><Input maxLength={255} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
         <fieldset>
           <legend className="mb-2 text-xs font-medium text-slate-700">Switchlar</legend>

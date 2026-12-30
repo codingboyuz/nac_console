@@ -204,10 +204,10 @@ function AdoptModal({ proposal, credentials, onClose, onDone }: { proposal: Prop
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
-    <Modal open onClose={onClose} title={`Inventarga qo'shish: ${proposal.ip}`} footer={<Button loading={mut.isPending} onClick={() => mut.mutate()}>Qo&apos;shish</Button>}>
+    <Modal open onClose={onClose} title={`Inventarga qo'shish: ${proposal.ip}`} footer={<Button loading={mut.isPending} disabled={!hostname.trim()} onClick={() => mut.mutate()}>Qo&apos;shish</Button>}>
       <div className="space-y-3">
         <Field label="Hostname">
-          <Input value={hostname} onChange={(e) => setHostname(e.target.value)} />
+          <Input required value={hostname} onChange={(e) => setHostname(e.target.value)} />
         </Field>
         <Field label="Platforma">
           <Select value={platform} onChange={(e) => setPlatform(e.target.value as Platform)}>

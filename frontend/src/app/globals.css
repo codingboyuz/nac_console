@@ -264,3 +264,34 @@ button.port:hover {
     overflow: visible !important;
   }
 }
+
+/*
+ * Required fields: a star on the label, and red while they are empty or wrong. Inside [data-quiet]
+ * (sign-in, forms that are always on the page) only after the user has been in the field.
+ */
+.field:has(:required:enabled) > .field-label::after {
+  content: " *";
+  color: var(--color-red-600);
+}
+:is(input, select, textarea):required:enabled:invalid:not([data-quiet] *),
+[data-quiet] :is(input, select, textarea):required:enabled:user-invalid {
+  background-color: var(--color-red-50);
+  box-shadow: inset 0 0 0 1px var(--color-red-600);
+}
+:is(input, select, textarea):required:enabled:invalid:focus:not([data-quiet] *),
+[data-quiet] :is(input, select, textarea):required:enabled:user-invalid:focus {
+  box-shadow: inset 0 0 0 2px var(--color-red-600);
+}
+.field:not([data-quiet] *):has(:is(input, textarea):required:enabled:placeholder-shown, select:required:enabled:invalid),
+[data-quiet] .field:has(:is(input, textarea):required:enabled:placeholder-shown:user-invalid) {
+  > .field-label {
+    color: var(--color-red-700);
+  }
+  &::after {
+    content: "To'ldirilishi shart";
+    display: block;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: var(--color-red-700);
+  }
+}

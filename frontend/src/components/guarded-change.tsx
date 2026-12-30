@@ -202,8 +202,8 @@ export function GuardedChange<R extends ChangeLike>({ open, onClose, title, subm
         )}
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={dangerous ? "Audit sababi (majburiy)" : "Audit sababi"} hint="Masalan: CHG-1234" className="sm:col-span-2">
-            <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="O'zgarish sababi" />
+          <Field label="Audit sababi" hint="Masalan: CHG-1234" className="sm:col-span-2">
+            <Input required={dangerous} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="O'zgarish sababi" />
           </Field>
           {allowSave && <Checkbox label="Konfiguratsiyani saqlash (save/commit)" checked={save} onChange={setSave} />}
           {me.role === "ADMIN" && (lockout || override) && (

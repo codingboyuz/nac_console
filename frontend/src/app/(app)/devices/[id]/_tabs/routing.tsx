@@ -233,7 +233,7 @@ function StaticRouteEditor({ onClose, onSubmit }: { onClose: () => void; onSubmi
       title="Statik marshrut"
       footer={
         <Button
-          disabled={!prefix}
+          disabled={!prefix || (!nexthop && !iface)}
           onClick={() =>
             onSubmit({
               action,
@@ -259,13 +259,13 @@ function StaticRouteEditor({ onClose, onSubmit }: { onClose: () => void; onSubmi
           </Select>
         </Field>
         <Field label="Prefiks" hint="0.0.0.0/0 = default">
-          <Input value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="10.0.0.0/8" />
+          <Input required value={prefix} onChange={(e) => setPrefix(e.target.value)} placeholder="10.0.0.0/8" />
         </Field>
-        <Field label="Next hop">
-          <Input value={nexthop} onChange={(e) => setNexthop(e.target.value)} />
+        <Field label="Next hop" hint="Next hop yoki chiqish interfeysi kerak">
+          <Input required={!iface} value={nexthop} onChange={(e) => setNexthop(e.target.value)} />
         </Field>
         <Field label="Chiqish interfeysi">
-          <Input value={iface} onChange={(e) => setIface(e.target.value)} />
+          <Input required={!nexthop} value={iface} onChange={(e) => setIface(e.target.value)} />
         </Field>
         <Field label="Preference">
           <Input type="number" value={preference} onChange={(e) => setPreference(e.target.value)} />

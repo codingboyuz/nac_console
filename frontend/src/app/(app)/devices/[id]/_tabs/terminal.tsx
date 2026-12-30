@@ -126,8 +126,8 @@ function CheckedCommands({ device }: { device: Device }) {
             <div className="font-mono text-sm text-red-700">{confirm.command}</div>
             <p className="text-sm text-slate-500">{confirm.reason}</p>
             {confirm.confirmation_expires_in && <p className="text-xs text-slate-500">Token {confirm.confirmation_expires_in} soniya amal qiladi.</p>}
-            <Field label="Audit sababi (majburiy)">
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="CHG-1234" />
+            <Field label="Audit sababi">
+              <Input required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="CHG-1234" />
             </Field>
             <div className="flex gap-2">
               <Button variant="secondary" onClick={() => setConfirm(null)}>

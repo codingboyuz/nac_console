@@ -58,7 +58,7 @@ export function LoginForm() {
   };
 
   return (
-    <form onSubmit={onSubmit} className="w-full max-w-sm space-y-5">
+    <form data-quiet onSubmit={onSubmit} className="w-full max-w-sm space-y-5">
       <div className="mb-8">
         <h1 className="wide text-2xl font-semibold text-slate-900">Tizimga kirish</h1>
       </div>

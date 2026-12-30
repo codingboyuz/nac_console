@@ -95,6 +95,7 @@ export function JobForm({ open, onClose, preset }: { open: boolean; onClose: () 
         <div className="space-y-3">
           <Field label="Vazifa turi">
             <Select
+              required
               value={type}
               onChange={(e) => {
                 setType(e.target.value);
@@ -122,7 +123,7 @@ export function JobForm({ open, onClose, preset }: { open: boolean; onClose: () 
             <Input value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           <Field label="Parametrlar (JSON)">
-            <Textarea rows={8} value={params} onChange={(e) => setParams(e.target.value)} />
+            <Textarea required rows={8} value={params} onChange={(e) => setParams(e.target.value)} />
           </Field>
           {paramError && <Alert tone="danger">{paramError}</Alert>}
           {jt && Object.keys(jt.params_schema.properties ?? {}).length > 0 && (

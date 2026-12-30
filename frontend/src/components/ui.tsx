@@ -52,11 +52,15 @@ export const Button = forwardRef<
 const control =
   "w-full rounded-md border-0 bg-white px-3 text-sm text-slate-900 ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-600 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 
+/** globals.css finds an empty control by its shown placeholder, so a required one always has some. */
+const blank = ({ placeholder, required }: { placeholder?: string; required?: boolean }) =>
+  placeholder ?? (required ? " " : undefined);
+
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...rest },
   ref,
 ) {
-  return <input ref={ref} className={cn(control, "h-9", className)} {...rest} />;
+  return <input ref={ref} className={cn(control, "h-9", className)} {...rest} placeholder={blank(rest)} />;
 });
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(
@@ -72,14 +76,15 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
   function Textarea({ className, ...rest }, ref) {
-    return <textarea ref={ref} className={cn(control, "py-2 font-mono", className)} {...rest} />;
+    return <textarea ref={ref} className={cn(control, "py-2 font-mono", className)} {...rest} placeholder={blank(rest)} />;
   },
 );
 
+/** With a `required` control inside, the label gets a star and turns red while nothing is filled in. */
 export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <label className={cn("block space-y-1.5", className)}>
-      <span className="block text-xs font-medium text-slate-700">{label}</span>
+    <label className={cn("field block space-y-1.5", className)}>
+      <span className="field-label block text-xs font-medium text-slate-700">{label}</span>
       {children}
       {hint && <span className="block text-xs text-slate-500">{hint}</span>}
     </label>

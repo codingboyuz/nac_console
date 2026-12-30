@@ -102,10 +102,10 @@ function ServerForm({ onClose }: { onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title="Yangi RADIUS server" footer={<Button onClick={() => mut.mutate()} loading={mut.isPending} disabled={!f.name || !f.host || !f.shared_secret}>Saqlash</Button>}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Nomi"><Input value={f.name} onChange={(e) => set("name", e.target.value)} /></Field>
-        <Field label="Host"><Input value={f.host} onChange={(e) => set("host", e.target.value)} placeholder="192.0.2.5" /></Field>
+        <Field label="Nomi"><Input required value={f.name} onChange={(e) => set("name", e.target.value)} /></Field>
+        <Field label="Host"><Input required value={f.host} onChange={(e) => set("host", e.target.value)} placeholder="192.0.2.5" /></Field>
         <Field label="Shared secret" hint="Faqat yoziladi, qaytarib ko'rsatilmaydi" className="sm:col-span-2">
-          <Input type="password" autoComplete="new-password" value={f.shared_secret} onChange={(e) => set("shared_secret", e.target.value)} />
+          <Input type="password" autoComplete="new-password" required value={f.shared_secret} onChange={(e) => set("shared_secret", e.target.value)} />
         </Field>
         <Field label="Auth port"><Input type="number" value={f.auth_port} onChange={(e) => set("auth_port", Number(e.target.value))} /></Field>
         <Field label="Acct port"><Input type="number" value={f.acct_port} onChange={(e) => set("acct_port", Number(e.target.value))} /></Field>
@@ -148,7 +148,7 @@ function Provisioning({ servers }: { servers: RadiusServer[] }) {
       <div className="grid gap-6 xl:grid-cols-3">
         <div className="space-y-3">
           <Field label="Qurilma">
-            <Select value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
+            <Select required value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
               <option value="">— tanlang —</option>
               {devices.data?.items.map((d) => (
                 <option key={d.id} value={d.id}>{d.hostname}</option>
@@ -156,7 +156,7 @@ function Provisioning({ servers }: { servers: RadiusServer[] }) {
             </Select>
           </Field>
           <Field label="RADIUS server">
-            <Select value={serverId} onChange={(e) => setServerId(e.target.value)}>
+            <Select required value={serverId} onChange={(e) => setServerId(e.target.value)}>
               {servers.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}

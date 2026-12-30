@@ -132,8 +132,8 @@ export default function JobPage() {
             <p className="text-sm text-slate-500">
               Preview natijalarini quyida tekshiring. Bir xil parametrlar bilan haqiqiy o&apos;zgarishni ishga tushirish uchun audit sababini kiriting.
             </p>
-            <Field label="Audit sababi (majburiy)">
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="CHG-1234" />
+            <Field label="Audit sababi">
+              <Input required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="CHG-1234" />
             </Field>
             <Button variant="danger" disabled={!reason.trim()} loading={confirmRun.isPending} onClick={() => confirmRun.mutate()}>
               Tasdiqlash va ishga tushirish

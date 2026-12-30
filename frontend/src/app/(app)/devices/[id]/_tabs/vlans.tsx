@@ -150,7 +150,7 @@ export function VlansTab({ device }: { device: Device }) {
         <div className="space-y-3">
           {formError && <ErrorBox error={formError} />}
           <Field label="VLAN ID(lar)" hint="2–4094. Masalan: 100 yoki 100,110-115">
-            <Input value={ids} onChange={(e) => setIds(e.target.value)} autoFocus />
+            <Input required value={ids} onChange={(e) => setIds(e.target.value)} autoFocus />
           </Field>
           <Field label="Nomi (ixtiyoriy)">
             <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={31} />
@@ -176,7 +176,7 @@ export function VlansTab({ device }: { device: Device }) {
         }
       >
         <Field label="Yangi nom">
-          <Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={31} />
+          <Input required value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={31} />
         </Field>
       </Modal>
 

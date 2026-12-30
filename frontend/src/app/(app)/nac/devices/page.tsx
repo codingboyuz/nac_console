@@ -495,7 +495,8 @@ function RuleModal({ id, values, onClose }: { id?: string; values: NacRuleIn; on
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
-  const ready = form.name.trim() && form.vlan >= 1 && form.vlan <= 4094 && (form.mac_pattern || form.vendor || form.os);
+  const condition = form.mac_pattern || form.vendor || form.os;
+  const ready = form.name.trim() && form.vlan >= 1 && form.vlan <= 4094 && condition;
   return (
     <Modal
       open
@@ -504,14 +505,14 @@ function RuleModal({ id, values, onClose }: { id?: string; values: NacRuleIn; on
       footer={<>{id && <Button variant="danger" className="mr-auto" loading={act.isPending} onClick={() => act.mutate(true)}>O&apos;chirish</Button>}<Button disabled={!ready} loading={act.isPending} onClick={() => act.mutate(false)}>Saqlash</Button></>}
     >
       <div className="space-y-3">
-        <Field label="Nom"><Input autoFocus maxLength={64} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+        <Field label="Nom"><Input required autoFocus maxLength={64} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
         <p className="text-xs text-slate-500">Kamida bitta shart kerak. Bir nechta bo&apos;lsa, hammasi to&apos;g&apos;ri kelishi shart.</p>
-        <Field label="MAC qismi" hint="Masalan: 5000* yoki *3a7f"><Input className="font-mono" maxLength={32} value={form.mac_pattern ?? ""} onChange={(e) => setForm({ ...form, mac_pattern: e.target.value || null })} /></Field>
+        <Field label="MAC qismi" hint="Masalan: 5000* yoki *3a7f"><Input required={!condition} className="font-mono" maxLength={32} value={form.mac_pattern ?? ""} onChange={(e) => setForm({ ...form, mac_pattern: e.target.value || null })} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Ishlab chiqaruvchi"><Input maxLength={64} value={form.vendor ?? ""} onChange={(e) => setForm({ ...form, vendor: e.target.value || null })} /></Field>
-          <Field label="Tizim"><Input maxLength={64} list="nac-systems" value={form.os ?? ""} onChange={(e) => setForm({ ...form, os: e.target.value || null })} /></Field>
+          <Field label="Ishlab chiqaruvchi"><Input required={!condition} maxLength={64} value={form.vendor ?? ""} onChange={(e) => setForm({ ...form, vendor: e.target.value || null })} /></Field>
+          <Field label="Tizim"><Input required={!condition} maxLength={64} list="nac-systems" value={form.os ?? ""} onChange={(e) => setForm({ ...form, os: e.target.value || null })} /></Field>
           <datalist id="nac-systems">{SYSTEMS.map((s) => <option key={s} value={s} />)}</datalist>
-          <Field label="VLAN"><Input type="number" min={1} max={4094} value={form.vlan || ""} onChange={(e) => setForm({ ...form, vlan: Number(e.target.value) })} /></Field>
+          <Field label="VLAN"><Input required type="number" min={1} max={4094} value={form.vlan || ""} onChange={(e) => setForm({ ...form, vlan: Number(e.target.value) })} /></Field>
           <Field label="Guruh (ixtiyoriy)"><Input maxLength={64} value={form.endpoint_group ?? ""} onChange={(e) => setForm({ ...form, endpoint_group: e.target.value.replace(/[^A-Za-z0-9_.-]/g, "-") || null })} /></Field>
         </div>
         <Checkbox label="Qoida yoqilgan" checked={form.enabled ?? true} onChange={(enabled) => setForm({ ...form, enabled })} />

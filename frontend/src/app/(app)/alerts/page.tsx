@@ -267,7 +267,7 @@ function RuleEditor({ rule, onClose, onSave, saving }: { rule: Partial<AlertRule
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Nomi (unikal, a-z 0-9 _ . -)" className="sm:col-span-2">
-          <Input value={r.name ?? ""} onChange={(e) => set("name", e.target.value)} disabled={!!rule.id} />
+          <Input required value={r.name ?? ""} onChange={(e) => set("name", e.target.value)} disabled={!!rule.id} />
         </Field>
         <Field label="Tur">
           <Select value={r.alert_type} onChange={(e) => set("alert_type", e.target.value)}>

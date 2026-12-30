@@ -26,8 +26,8 @@ test("a new switch is added and can be found by its address", async ({ page }) =
   await page.goto("/devices");
   await page.getByRole("button", { name: "Qurilma qo'shish" }).click();
   const form = page.getByRole("dialog");
-  await form.getByLabel("Hostname *").fill(`SW-NEW-${id}`);
-  await form.getByLabel("Boshqaruv IP *").fill(ip);
+  await form.getByLabel("Hostname").fill(`SW-NEW-${id}`);
+  await form.getByLabel("Boshqaruv IP").fill(ip);
   await form.getByLabel("CLI credential").selectOption({ label: "switch-ssh" });
   await form.getByRole("button", { name: "Saqlash" }).click();
   await expect(form).toHaveCount(0);
@@ -39,12 +39,41 @@ test("a new switch is added and can be found by its address", async ({ page }) =
   await expect(page.getByRole("link", { name: "SW-CORE-01" })).toHaveCount(0);
 });
 
+test("required fields are red until they are filled in", async ({ page }) => {
+  const border = (label: string) =>
+    page.getByRole("dialog").getByLabel(label).evaluate((el) => getComputedStyle(el).boxShadow);
+  const note = (label: string) =>
+    page
+      .getByRole("dialog")
+      .locator("label", { hasText: label })
+      .first()
+      .evaluate((el) => getComputedStyle(el, "::after").content);
+  await page.goto("/credentials");
+  await page.getByRole("button", { name: "Credential", exact: true }).click();
+  const form = page.getByRole("dialog");
+  const save = form.getByRole("button", { name: "Saqlash" });
+  expect(await note("Nomi")).toContain("To'ldirilishi shart");
+  expect(await note("Tavsif")).toBe("none"); // optional
+  const empty = await border("Nomi");
+  await expect(save).toBeDisabled();
+  await form.getByLabel("Nomi").fill("lab");
+  expect(await note("Nomi")).toBe("none");
+  expect(await border("Nomi")).not.toBe(empty);
+  await form.getByLabel("Foydalanuvchi").fill("netops");
+  await form.getByLabel("SSH private key (ixtiyoriy)").fill("key"); // replaces the password
+  expect(await note("Parol")).toBe("none");
+  await expect(save).toBeEnabled();
+  await form.getByLabel("Tur").selectOption("snmp_v2c");
+  expect(await note("Community")).toContain("To'ldirilishi shart");
+  await expect(save).toBeDisabled();
+});
+
 test("a refused form names the wrong fields", async ({ page }) => {
   await page.goto("/devices");
   await page.getByRole("button", { name: "Qurilma qo'shish" }).click();
   const form = page.getByRole("dialog");
-  await form.getByLabel("Hostname *").fill("SW 1");
-  await form.getByLabel("Boshqaruv IP *").fill("192.0.2.300");
+  await form.getByLabel("Hostname").fill("SW 1");
+  await form.getByLabel("Boshqaruv IP").fill("192.0.2.300");
   await form.getByLabel("Uplink portlar").fill("uplink");
   await form.getByRole("button", { name: "Saqlash" }).click();
   await expect(page.getByText(/Hostname: noto'g'ri belgi bor/)).toBeVisible();
@@ -116,7 +145,7 @@ test("a dangerous command waits for a reason", async ({ page }) => {
   await page.getByRole("button", { name: "Bajarish" }).click();
   const run = page.getByRole("button", { name: "Tasdiqlash va bajarish" });
   await expect(run).toBeDisabled();
-  await page.getByLabel("Audit sababi (majburiy)").fill("CHG-1");
+  await page.getByLabel("Audit sababi").fill("CHG-1");
   await expect(run).toBeEnabled();
   await page.getByRole("button", { name: "Bekor qilish" }).click();
   await expect(run).toHaveCount(0);

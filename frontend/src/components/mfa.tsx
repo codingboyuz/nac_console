@@ -18,7 +18,7 @@ export function MfaModal({ enabled, onClose }: { enabled: boolean; onClose: () =
 function CodeField({ value, onChange, label = "Ilovadagi 6 xonali kod" }: { value: string; onChange: (v: string) => void; label?: string }) {
   return (
     <Field label={label}>
-      <Input autoFocus autoComplete="one-time-code" value={value} onChange={(e) => onChange(e.target.value)} className="font-mono" maxLength={16} />
+      <Input required autoFocus autoComplete="one-time-code" value={value} onChange={(e) => onChange(e.target.value)} className="font-mono" maxLength={16} />
     </Field>
   );
 }
@@ -60,7 +60,7 @@ function TurnOn({ onClose }: { onClose: () => void }) {
         {!setup.data ? (
           <>
             <p className="text-sm text-slate-600">Kirishda paroldan keyin telefoningizdagi ilova (Google Authenticator, Microsoft Authenticator, Aegis) ko&apos;rsatgan kod ham so&apos;raladi.</p>
-            <Field label="Joriy parol"><Input autoFocus type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+            <Field label="Joriy parol"><Input autoFocus type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
           </>
         ) : (
           <>
@@ -92,7 +92,7 @@ function TurnOff({ onClose }: { onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title="Ikki bosqichli kirishni o'chirish" footer={<Button variant="danger" loading={off.isPending} disabled={!password || !code} onClick={() => off.mutate()}>O&apos;chirish</Button>}>
       <div className="space-y-3">
-        <Field label="Joriy parol"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <Field label="Joriy parol"><Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <CodeField value={code} onChange={setCode} label="Ilovadagi kod yoki zaxira kod" />
       </div>
     </Modal>

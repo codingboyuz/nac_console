@@ -192,12 +192,12 @@ function UserForm({ user, onClose }: { user: User | null; onClose: () => void })
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
-    <Modal open onClose={onClose} title={user ? `Tahrirlash: ${user.username}` : "Yangi foydalanuvchi"} footer={<Button onClick={() => mut.mutate()} loading={mut.isPending}>Saqlash</Button>}>
+    <Modal open onClose={onClose} title={user ? `Tahrirlash: ${user.username}` : "Yangi foydalanuvchi"} footer={<Button onClick={() => mut.mutate()} loading={mut.isPending} disabled={!user && (!username.trim() || !password)}>Saqlash</Button>}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Foydalanuvchi nomi"><Input value={username} onChange={(e) => setUsername(e.target.value)} disabled={!!user} /></Field>
+        <Field label="Foydalanuvchi nomi"><Input required value={username} onChange={(e) => setUsername(e.target.value)} disabled={!!user} /></Field>
         {!user && (
           <Field label="Parol" hint="Parol siyosatiga mos bo'lishi kerak">
-            <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Input type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
         )}
         <Field label="To'liq ism"><Input value={fullName} onChange={(e) => setFullName(e.target.value)} /></Field>
@@ -254,14 +254,14 @@ function PasswordForm({ user, self, onClose }: { user: User; self: boolean; onCl
       <div className="space-y-3">
         {self && (
           <Field label="Joriy parol">
-            <Input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+            <Input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
           </Field>
         )}
         <Field label="Yangi parol">
-          <Input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+          <Input type="password" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} />
         </Field>
         <Field label="Yangi parolni takrorlang" hint={repeat && next !== repeat ? "Parollar mos emas" : undefined}>
-          <Input type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+          <Input type="password" autoComplete="new-password" required value={repeat} onChange={(e) => setRepeat(e.target.value)} />
         </Field>
       </div>
     </Modal>
