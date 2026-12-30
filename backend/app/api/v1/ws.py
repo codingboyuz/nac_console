@@ -2,7 +2,7 @@
 
 Authentication: a single-use ticket from POST /api/v1/auth/ws-ticket, either as ``?ticket=``
 (short-lived, burned on use) or as the first message ``{"type": "auth", "ticket": "..."}``.
-Close codes: 4401 unauthenticated, 4403 forbidden, 4404 unknown job.
+Close codes: 4400 refused, 4401 unauthenticated, 4403 forbidden, 4404 unknown job.
 """
 
 from __future__ import annotations
@@ -18,11 +18,13 @@ from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
 from app.core.events import ALERTS_CHANNEL, DOMAIN_CHANNEL, JOB_CHANNEL, MONITORING_CHANNEL
 from app.core.exceptions import AppError, NotFound
+from app.core.net_guard import client_ip
 from app.core.rbac import Permission
-from app.domain.identity import Principal
+from app.domain.identity import Principal, RequestContext
 from app.models.device import Device
 from app.repositories.uow import UnitOfWork
 from app.services.container import ServiceContainer
+from app.services.terminal_service import screen_size
 
 router = APIRouter(prefix="/ws", tags=["ws"])
 AUTH_TIMEOUT = 5.0
@@ -229,3 +231,49 @@ async def live_events(ws: WebSocket, ticket: Annotated[str | None, Query()] = No
         )
     except WebSocketDisconnect:
         return
+
+
+async def _message(ws: WebSocket) -> dict[str, Any] | None:
+    """The next JSON object of the client, or None when it has left."""
+    while True:
+        try:
+            data = json.loads(await ws.receive_text())
+        except WebSocketDisconnect:
+            return None
+        except (json.JSONDecodeError, KeyError):
+            continue
+        if isinstance(data, dict):
+            return data
+
+
+@router.websocket("/devices/{device_id}/terminal")
+async def device_terminal(
+    ws: WebSocket, device_id: uuid.UUID, ticket: Annotated[str | None, Query()] = None
+) -> None:
+    """Interactive SSH session. First ``{"type": "open", "cols", "rows"}``, then ``input`` and
+    ``resize``; the switch's output comes back as binary frames."""
+    principal = await _authenticate(ws, ticket)
+    if principal is None or not await _guard(ws, principal, Permission.DEVICE_DANGEROUS):
+        return
+    services: ServiceContainer = ws.app.state.services
+    try:
+        first = await asyncio.wait_for(_message(ws), AUTH_TIMEOUT)
+    except TimeoutError:
+        first = {}
+    if first is None:
+        return
+    ctx = RequestContext(client_ip(ws), ws.headers.get("user-agent"))
+    try:
+        async with services.terminals.session(
+            principal, ctx, device_id, screen_size(first)
+        ) as terminal:
+            await ws.send_json({"type": "ready"})
+            reason = await terminal.relay(ws.send_bytes, lambda: _message(ws))
+        if reason != "left":
+            await ws.send_json({"type": "end", "reason": reason})
+            await ws.close()
+    except WebSocketDisconnect:
+        return
+    except AppError as exc:
+        await ws.send_json({"type": "error", "code": exc.code, "message": exc.message})
+        await ws.close(code=4400)

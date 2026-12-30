@@ -77,6 +77,12 @@ groups (out-of-scope objects return 404).
    sets `override_lockout=true` **and** `rollback_minutes` (1-30); then the device-side timer is
    armed (CE `commit trial`, S/AR `schedule reboot delay`, not saved until disarmed).
 
+6. The live terminal (`app/services/terminal_service.py`) is the exception: an interactive SSH session that neither
+   the classifier nor the lockout guard can stop. It needs `device:dangerous` (NETWORK_ADMIN and ADMIN), uses the
+   pinned host key, is limited per switch (`TERMINAL_MAX_SESSIONS`) and by idle time (`TERMINAL_IDLE_SECONDS`), and
+   ends when the account is disabled or its role changes. Opening, closing and every command are audited; commands
+   are read from the switch's echo, so passwords typed at a prompt are not recorded.
+
 ## Secret handling
 
 - Configuration only via environment / `.env` (`.env.example` holds placeholders). In

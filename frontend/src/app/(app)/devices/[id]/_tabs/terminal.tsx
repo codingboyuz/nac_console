@@ -1,17 +1,43 @@
 "use client";
 
 import { Play } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useRef, useState, type FormEvent } from "react";
-import { Alert, Button, Card, Field, Input, StatusBadge } from "@/components/ui";
+import { Alert, Button, Card, Field, Input, Loading, StatusBadge } from "@/components/ui";
+import { useCan } from "@/hooks/use-me";
 import { isHuawei, quickCommands } from "@/hooks/use-platforms";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/format";
+import { P } from "@/lib/perms";
 import type { Device, ExecuteResponse } from "@/lib/types";
 
 type Entry = { command: string; result?: ExecuteResponse; error?: string; at: string };
 
+// xterm.js needs the browser as soon as it is imported.
+const LiveTerminal = dynamic(() => import("@/components/live-terminal"), { ssr: false, loading: () => <Loading /> });
 
+/** The live session for those who may run anything over SSH; single checked commands for the rest. */
 export function TerminalTab({ device }: { device: Device }) {
+  const can = useCan();
+  const live = can(P.DEVICE_DANGEROUS) && device.protocol === "ssh";
+  const [checked, setChecked] = useState(false);
+  if (!live) return <CheckedCommands device={device} />;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Terminal turi">
+        <Button size="sm" variant={checked ? "secondary" : "primary"} aria-pressed={!checked} onClick={() => setChecked(false)}>
+          Jonli terminal
+        </Button>
+        <Button size="sm" variant={checked ? "primary" : "secondary"} aria-pressed={checked} onClick={() => setChecked(true)}>
+          Tekshiruvli buyruqlar
+        </Button>
+      </div>
+      {checked ? <CheckedCommands device={device} /> : <LiveTerminal device={device} />}
+    </div>
+  );
+}
+
+function CheckedCommands({ device }: { device: Device }) {
   const [command, setCommand] = useState("");
   const [history, setHistory] = useState<Entry[]>([]);
   const [busy, setBusy] = useState(false);

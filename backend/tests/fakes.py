@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import queue
 import time
 from collections.abc import Callable
 from types import TracebackType
@@ -125,10 +126,45 @@ class FakeDriver:
         return True
 
 
+class FakeShell:
+    """The emulator behind a pseudo terminal: echoes keys and answers complete lines."""
+
+    def __init__(self, emulator: HuaweiCliEmulator) -> None:
+        self._emulator = emulator
+        self._out: queue.Queue[bytes] = queue.Queue()
+        self._line = ""
+        self.size: tuple[int, int] | None = None
+        self._out.put((emulator.banner() + emulator.prompt()).encode())
+
+    def read(self) -> bytes:
+        return self._out.get()
+
+    def write(self, data: bytes) -> None:
+        for char in data.decode():
+            if char == "\r":
+                answer = self._emulator.handle(self._line)
+                self._line = ""
+                self._out.put(("\r\n" + answer + "\r\n" + self._emulator.prompt()).encode())
+            elif char in "\b\x7f":
+                if self._line:
+                    self._line = self._line[:-1]
+                    self._out.put(b"\b \b")
+            else:
+                self._line += char
+                self._out.put(char.encode())
+
+    def resize(self, cols: int, rows: int) -> None:
+        self.size = (cols, rows)
+
+    def close(self) -> None:
+        self._out.put(b"")
+
+
 def install(app: Any, lab: FakeLab) -> None:
     services = app.state.services
     services.factory.register(DeviceProtocol.SSH, lab.builder)
     services.connector._fetch_key = lab.host_key_fetcher()
+    services.terminals.opener = lambda params, cols, rows: FakeShell(FakeDriver(params, lab).emu)
 
 
 __all__ = ["DeviceFamily", "FakeLab", "install"]

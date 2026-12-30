@@ -8,6 +8,7 @@ import hmac
 import ipaddress
 
 from fastapi import Request
+from fastapi.requests import HTTPConnection
 
 from app.core.exceptions import Forbidden, Unauthorized
 
@@ -15,7 +16,7 @@ from app.core.exceptions import Forbidden, Unauthorized
 UNKNOWN_PEER = "0.0.0.0"  # noqa: S104  # nosec B104
 
 
-def client_ip(request: Request) -> str:
+def client_ip(request: HTTPConnection) -> str:
     """Peer address as seen by the ASGI server (proxies must be configured explicitly)."""
     return request.client.host if request.client else UNKNOWN_PEER
 

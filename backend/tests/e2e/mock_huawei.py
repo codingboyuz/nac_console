@@ -81,14 +81,17 @@ class MockHuaweiSSH:
         process.stdout.write(emulator.banner() + emulator.prompt())
         try:
             while True:
-                line = await process.stdin.readline()
+                try:
+                    line = await process.stdin.readline()
+                except asyncssh.TerminalSizeChanged:
+                    continue
                 if not line:
                     break
                 out = emulator.handle(line)
                 if line.strip() == "quit" and emulator.view == "user" and not out:
                     break
                 process.stdout.write(out + "\r\n" + emulator.prompt())
-        except (asyncssh.BreakReceived, asyncssh.TerminalSizeChanged, ConnectionError):
+        except (asyncssh.BreakReceived, ConnectionError):
             pass
         finally:
             process.exit(0)

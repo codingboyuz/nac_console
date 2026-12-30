@@ -54,6 +54,7 @@ from app.services.settings_service import SettingsService
 from app.services.stp_service import StpService
 from app.services.switch_ports import SwitchPortService
 from app.services.tacacs_service import TacacsServer
+from app.services.terminal_service import TerminalService
 from app.services.topology_service import TopologyService
 from app.services.user_service import UserService
 from app.services.vlan_service import VlanService
@@ -89,6 +90,7 @@ class ServiceContainer:
     connector: DeviceConnector
     confirmations: ConfirmationService
     commands: CommandService
+    terminals: TerminalService
     collection: CollectionService
     changes: ChangeService
     vlans: VlanService
@@ -195,6 +197,7 @@ class ServiceContainer:
             connector=connector,
             confirmations=confirmations,
             commands=CommandService(devices, connector, confirmations, audit),
+            terminals=TerminalService(settings, db, devices, connector, audit),
             collection=collection,
             changes=changes,
             vlans=vlans,
@@ -240,6 +243,7 @@ class ServiceContainer:
 
     async def aclose(self) -> None:
         """Release resources owned by services; wait for in-process jobs to finish."""
+        self.terminals.shutdown()
         if self.inline_dispatcher is not None:
             await self.inline_dispatcher.drain()
         await self.alerts.drain()

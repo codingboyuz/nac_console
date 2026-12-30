@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 
 const WS_BASE = (process.env.NEXT_PUBLIC_WS_URL ?? "").replace(/\/$/, "");
 
-function wsUrl(path: string) {
+export function wsUrl(path: string) {
   if (WS_BASE) return `${WS_BASE}${path}`;
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
   return `${proto}//${window.location.host}${path}`;

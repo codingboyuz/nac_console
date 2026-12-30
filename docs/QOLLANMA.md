@@ -108,7 +108,19 @@ Jadval switch'ning o'zidan o'qiladi.
 
 ![Terminal](rasmlar/08-terminal.png)
 
-Buyruqni yozing yoki pastdagi tayyor buyruqlardan tanlang. Har bir buyruq uch toifadan biriga tushadi:
+**Jonli terminal** PuTTY kabi ishlaydi: switchga ochiq SSH sessiya. Har bir bosilgan tugma darhol switchga boradi,
+shuning uchun `Tab`, `?`, yo'nalish tugmalari, `--More--` va `Ctrl+C` odatdagidek ishlaydi.
+
+- Matnni belgilab `Ctrl+C` bossangiz nusxa olinadi, `Ctrl+V` qo'yadi. Belgilanmagan bo'lsa, `Ctrl+C` buyruqni to'xtatadi.
+- **−** va **+** shrift o'lchamini, yonidagi tugma to'liq ekranni boshqaradi.
+- 15 daqiqa hech narsa yozilmasa, sessiya yopiladi. Bitta switchda bir vaqtda 2 ta jonli terminal ochiladi.
+- Faqat ADMIN va NETWORK_ADMIN ocha oladi va qurilma SSH orqali ulangan bo'lishi kerak.
+
+Jonli terminalda panel buyruqlarni tekshirmaydi: `reload` yoki uplink'ni o'chirish darhol bajariladi. Sessiya va yozilgan
+buyruqlar audit jurnaliga tushadi, parollar yozilmaydi.
+
+**Tekshiruvli buyruqlar** rejimida buyruqni yozing yoki pastdagi tayyor buyruqlardan tanlang. Bu yerda har bir buyruq
+uch toifadan biriga tushadi:
 
 | Toifa | Misol | Nima bo'ladi |
 |---|---|---|

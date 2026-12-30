@@ -88,6 +88,9 @@ class Settings(BaseSettings):
 
     # --- network -----------------------------------------------------------------------
     device_max_sessions: int = 2
+    # Live terminals occupy VTY lines of their own, for as long as they are open.
+    terminal_max_sessions: int = Field(default=2, ge=1, le=10)
+    terminal_idle_seconds: int = Field(default=900, ge=30)
     device_command_timeout: int = 30
     device_connect_retries: int = 2
     device_lock_ttl_seconds: int = 600

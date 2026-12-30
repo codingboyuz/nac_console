@@ -76,9 +76,33 @@ test("a VLAN is previewed, created and deleted on the switch", async ({ page }) 
   await expect(row).toHaveCount(0);
 });
 
+test("the live terminal passes keys on as they are typed", async ({ page }) => {
+  await openDevice(page, "SW-CORE-01");
+  await page.getByRole("tab", { name: "Terminal" }).click();
+  await expect(page.getByText("Ulangan", { exact: true })).toBeVisible();
+  const screen = page.getByTestId("live-terminal").locator(".xterm-rows");
+  await expect(screen).toContainText("<SW-CORE-01>");
+  await page.keyboard.type("display clo"); // no Enter: the echo of the switch must already be there
+  await expect(screen).toContainText("<SW-CORE-01>display clo");
+  await page.keyboard.press("Backspace");
+  await expect(screen).not.toContainText("display clo");
+  await page.keyboard.type("ock");
+  await page.keyboard.press("Enter");
+  await expect(screen).toContainText(/display clock[^]*<SW-CORE-01>/);
+
+  await page.getByRole("button", { name: "Uzish" }).click();
+  await expect(page.getByText("Uzilgan", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Qayta ulanish" }).click();
+  await expect(page.getByText("Ulangan", { exact: true })).toBeVisible();
+
+  await page.goto("/audit");
+  await expect(page.getByText("device.terminal.command").first()).toBeVisible();
+});
+
 test("the terminal shows the answer of the switch", async ({ page }) => {
   await openDevice(page, "SW-CORE-01");
   await page.getByRole("tab", { name: "Terminal" }).click();
+  await page.getByRole("button", { name: "Tekshiruvli buyruqlar" }).click();
   await page.getByPlaceholder("display ...").fill("display version");
   await page.getByRole("button", { name: "Bajarish" }).click();
   await expect(page.getByText(/VRP \(R\) software/)).toBeVisible();
@@ -87,6 +111,7 @@ test("the terminal shows the answer of the switch", async ({ page }) => {
 test("a dangerous command waits for a reason", async ({ page }) => {
   await openDevice(page, "SW-CORE-01");
   await page.getByRole("tab", { name: "Terminal" }).click();
+  await page.getByRole("button", { name: "Tekshiruvli buyruqlar" }).click();
   await page.getByPlaceholder("display ...").fill("reboot");
   await page.getByRole("button", { name: "Bajarish" }).click();
   const run = page.getByRole("button", { name: "Tasdiqlash va bajarish" });

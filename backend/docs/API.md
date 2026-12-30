@@ -92,6 +92,13 @@ curl -s http://backend:8000/internal/v1/radius/authorize -u "freeradius:<INTERNA
 | `/api/v1/ws/jobs/{job_id}` | `jobs:read` + job visible | `snapshot`, then `status` / `progress` / `device`; closes after the final status |
 | `/api/v1/ws/monitoring` | `monitoring:read` | `metric` |
 | `/api/v1/ws/alerts` | `alerts:read` | `alert` |
+| `/api/v1/ws/devices/{device_id}/terminal` | `device:dangerous` + device visible | interactive SSH, see below |
+
+The live terminal is the only two-way socket. After `auth` the client sends
+`{"type": "open", "cols": 120, "rows": 30}`, then `{"type": "input", "data": "..."}` (at most 64 KiB) and
+`{"type": "resize", "cols", "rows"}`. The server answers `{"type": "ready"}`, sends the switch's output as binary
+frames and finishes with `{"type": "end", "reason": "closed" | "idle" | "revoked"}`, or with
+`{"type": "error", "code", "message"}` and close code `4400` when the session could not be opened.
 
 ```js
 const { ticket } = await (await fetch("/api/v1/auth/ws-ticket", {method: "POST", headers})).json();
